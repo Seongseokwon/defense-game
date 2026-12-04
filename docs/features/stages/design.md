@@ -55,6 +55,7 @@ python <skills>/tower-defense/scripts/td_curve_check.py docs/data/stage-2.json
 | [summon-units](../summon-units/design.md) | 편성 코스트 상한이 스테이지로 오른다. 상한과 적 수치는 한 쌍 |
 | Towers | 방어력이 붙으면서 방어관통 타워의 가치가 2스테이지부터 생긴다 |
 | [card-draft](../card-draft/design.md) | 방어관통 카드도 2스테이지부터 의미를 갖는다. 1스테이지 풀에서는 가중치를 낮춘다 |
+| [dice-wave](../dice-wave/design.md) | 적군 강화 합계는 **런 시작 시** 뽑힌다 — 스테이지 정의가 아니라 런 단위 변주라, 같은 스테이지도 런마다 다르게 느껴진다 |
 | Run save | 클리어한 최고 스테이지와 스테이지별 최고 도달 웨이브 |
 
 ## Edge cases
@@ -68,7 +69,7 @@ python <skills>/tower-defense/scripts/td_curve_check.py docs/data/stage-2.json
 
 - `[ASSUMPTION]` 3스테이지 이후 수치. 2스테이지까지만 스윕했다.
 - `[ASSUMPTION]` 실효 체력 ×1.36과 코스트 상한 +1의 비율. 이 비율이 "조금씩 어려워진다"의 체감을 결정한다.
-- 스테이지마다 **레인 수나 맵을 바꿀지**. 지금은 웨이브 구조 고정이라 스테이지 차이가 숫자뿐이다 — 숫자만으로 3스테이지까지 지루하지 않은지가 M3의 질문.
+- 스테이지마다 **레인 수나 맵을 바꿀지**. 지금은 웨이브 구조 고정이라 스테이지 차이가 숫자뿐이다 — 숫자만으로 3스테이지까지 지루하지 않은지가 M3의 질문. (런마다 바뀌는 주사위 적군 강화 합계가 변주를 일부 담당한다, D-010)
 - 스테이지 사이에 보스 스테이지를 둘지.
 
 ## History
