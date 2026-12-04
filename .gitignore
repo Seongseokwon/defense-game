@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+
+# 웹 구현 시작하면 함께 쓰인다
+node_modules/
+dist/
+.DS_Store
