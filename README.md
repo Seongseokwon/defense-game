@@ -2,6 +2,7 @@
 
 가로형 레인 타워 디펜스. 화면 왼쪽의 수정 구슬을 지키고, 오른쪽에서 레인을 따라 밀려오는 30웨이브를 막는다.
 웨이브를 클리어할 때마다 **카드 3장 중 1장**을 골라 타워와 소환 유닛을 키우고, 카드 조합을 완성하면 스페셜 능력이 열려 **도감**에 기록된다.
+런 밖에서는 **소환석**으로 유닛을 사고 영구 강화하며, 스테이지를 올려간다.
 5웨이브마다 **주사위**를 굴리는데 — 내 쪽 버프가 걸릴 수도 있고, 적군 웨이브가 강화될 수도 있다.
 
 - **플랫폼:** 웹 우선 → 앱(Capacitor) → Steam(데스크톱 래핑)
@@ -18,22 +19,25 @@
 | [docs/features/wave-economy/design.md](docs/features/wave-economy/design.md) | 30웨이브 HP/골드 커브, 라이프, 리크, 배속 |
 | [docs/features/card-draft/design.md](docs/features/card-draft/design.md) | 카드 드래프트 — 대상별 가산 스택 + 상한 + 조합 스페셜 + 도감 |
 | [docs/features/dice-wave/design.md](docs/features/dice-wave/design.md) | 주사위 웨이브 — 양방향(적군 강화 포함) 유계 테이블 |
-| [docs/data/waves.json](docs/data/waves.json) | 밸런스 수치의 단일 소스 (`tools/gen_waves.py`가 생성) |
+| [docs/features/summon-units/design.md](docs/features/summon-units/design.md) | 소환 유닛 — 주인공 + 상점 3기, 영구 강화, 편성 코스트 상한 |
+| [docs/features/stages/design.md](docs/features/stages/design.md) | 스테이지 래더 — 스테이지별 적 수치와 코스트 상한 |
+| [docs/data/stage-1.json](docs/data/stage-1.json) · [stage-2.json](docs/data/stage-2.json) | 밸런스 수치의 단일 소스 (`tools/gen_waves.py`가 생성) |
 
 다음 단계는 **M1 그레이박스**: 도형만으로 30웨이브를 끝까지 플레이할 수 있게 만들고,
 동시 적 66마리의 모바일 브라우저 성능을 실측한다.
 
 ## 밸런스 검증
 
-`docs/data/waves.json`은 `tools/gen_waves.py`가 공식에서 생성하고, [Claude Code tower-defense 스킬](https://docs.claude.com/en/docs/claude-code/skills)의 커브 체커로 검증한다.
+`docs/data/stage-N.json`은 `tools/gen_waves.py`가 공식에서 생성하고, [Claude Code tower-defense 스킬](https://docs.claude.com/en/docs/claude-code/skills)의 커브 체커로 검증한다.
 웨이브 HP·수입·스폰 간격은 **한 묶음**이다 — 하나만 바꾸면 중반이 늘어지거나 후반이 벽이 된다. 건드렸으면 **반드시 체커를 다시 돌릴 것.**
 
 ```bash
 python tools/gen_waves.py                                              # 수치를 바꿨을 때만
-python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/waves.json
+python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-1.json
+python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-2.json
 ```
 
-현재: `0 error / 0 warning`, 전 구간 pressure 0.62~0.93 (목표 밴드 0.6~0.95)
+현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.62~0.93, 2스테이지 0.71~0.92 (목표 밴드 0.6~0.95)
 
 > 체커는 Claude Code 스킬 폴더에 있고 이 레포에 없다. 다른 사람이 클론하면 위 명령은 동작하지 않는다 — 협업자가 생기면 `tools/`로 복사해야 한다.
 
