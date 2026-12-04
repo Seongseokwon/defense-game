@@ -28,7 +28,7 @@ EFFICIENCY = 0.65                  # 사거리·쿨타임 손실을 반영한 �
 # 스테이지별로 바뀌는 것: 적 기본 HP / HP 성장률 / 방어력 / 바운티 성장률 / 편성 코스트 상한
 STAGES = {
     1: {"hp": 52, "hp_growth": 1.135, "armor": 0.00, "bounty_growth": 1.080, "cost_cap": 2, "bounty": 6},
-    2: {"hp": 60, "hp_growth": 1.130, "armor": 0.15, "bounty_growth": 1.090, "cost_cap": 3, "bounty": 6},
+    2: {"hp": 52, "hp_growth": 1.130, "armor": 0.25, "bounty_growth": 1.095, "cost_cap": 3, "bounty": 6},
 }
 
 
