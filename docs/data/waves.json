@@ -1,0 +1,9 @@
+{
+  "start_gold": 400,
+  "tower": {"cost": 100, "dps": 20},
+  "kill_zone": 12,
+  "efficiency": 0.65,
+  "wave_gen": {"waves": 30, "hp": 46, "hp_growth": 1.155, "count": 8, "count_step": 2,
+               "speed": 2.0, "spacing": 0.8, "bounty": 6, "bounty_growth": 1.075,
+               "clear_bonus": 30, "clear_bonus_step": 6}
+}
