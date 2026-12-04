@@ -1,6 +1,6 @@
 # Crystal Lane (가제) — Game Design Document
 
-**Version:** 0.8 · **Updated:** 2026-12-04 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.9 · **Updated:** 2026-12-04 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 
@@ -34,7 +34,7 @@
 
 - **Seconds:** 타워가 자동 사격, 플레이어는 설치·강화·매각·타겟팅 변경 ([wave-economy](features/wave-economy/design.md))
 - **Minutes:** 웨이브 클리어 → 카드 드래프트 ([card-draft](features/card-draft/design.md)), 5·10·15·20·25 웨이브에 주사위 ([dice-wave](features/dice-wave/design.md))
-- **Session and between sessions:** 1런 1x 기준 11~16분. 런 사이에 **소환석으로 유닛 소유와 영구 강화**([summon-units](features/summon-units/design.md)), **도감 해금**, 배속 해금. 영구 파워는 **유닛을 골드로 소환해야 한다는 사실**로 묶인다 — 유닛에 쓴 골드는 타워에 못 쓴다 (D-012)
+- **Session and between sessions:** 1런 1x 기준 11~16분. 런 사이에 **소환석으로 유닛 소유와 영구 강화**([summon-units](features/summon-units/design.md)), **도감 해금**, 배속 해금. 하루 단위로 [퀘스트](features/quests/design.md), 주 단위로 [랭킹 보상](features/leaderboards/design.md)과 무제한 모드 도전. 영구 파워는 **유닛을 골드로 소환해야 한다는 사실**로 묶인다 — 유닛에 쓴 골드는 타워에 못 쓴다 (D-012)
 
 ## Feature index
 
@@ -46,7 +46,9 @@
 | Towers | designed | MVP | 5종. 맵별 건설 구역, 땅 크기 1×1~2×2, 면적 12타일, 3티어 ×5, 적을 우회시킨다 | [design](features/towers/design.md) |
 | Summon units | designed | MVP | **유닛 4기**(주인공 + 상점 3). 소환석으로 소유·영구 강화, **골드로 소환·부활**, 편성 3기 | [design](features/summon-units/design.md) |
 | Stages | designed | MVP | 스테이지 래더. 스테이지마다 시작 골드·적 HP·방어력·맵(건설 구역)이 바뀐다 | [design](features/stages/design.md) |
-| Shop | idea | MVP | 소환석으로 유닛 3기·강화 구매. 가격 전부 공개, 가챠 아님 | — |
+| Shop | designed | MVP | 재화 3종(골드·소환석·훈장) 구조의 home. 유닛·강화 판매, 훈장 환전 | [design](features/shop/design.md) |
+| Quests | designed | MVP | 일간 3 / 주간 5. 훈장 보상. 플레이 방식을 바꾸는 조건만 쓴다 | [design](features/quests/design.md) |
+| Leaderboards | designed | MVP | 주간 보드 2종(스테이지·무제한) + 티어 보상. 배속 중립, 시드 검증 | [design](features/leaderboards/design.md) |
 | Codex | idea | MVP | 조합 도감. 칸은 공개·레시피는 발견까지 숨김(D-009). 발견 시 계열 변종 카드가 풀에 추가 | — |
 | Speed tiers | idea | MVP | 1x 기본 / 1.5x 스테이지 해금 / 2x 광고 버프 / 3x 회원권 (D-006) | — |
 | Enemies | idea | MVP | 6종: 그런트 / 러너 / 장갑 / 비행 / 스웜 / 보스. 각자 게으른 빌드 하나를 응징 | — |
@@ -54,7 +56,7 @@
 | Run save | idea | MVP | 런 중단 저장(브라우저 종료 복구) + 메타 해금 저장, 버전 마이그레이션 | — |
 | Monetization | idea | MVP | 리워드 광고(카드 1장 추가, 주사위 리롤, 2x 배속 버프) + 광고 제거 IAP + **회원권**(3x 배속 등) | — |
 | Meta unlocks | idea | later | 런 결과로 타워 해금. 카드 풀 확장은 Codex, 유닛 파워는 Summon units가 담당 | — |
-| Endless mode | idea | later | 30웨이브 이후 무한. 리더보드용 | — |
+| Endless mode | designed | MVP | 30웨이브 이후 무한. 바운티 성장률 1.095로 이론적 벽 59웨이브 | [design](features/endless-mode/design.md) |
 | Daily seed | idea | later | 날짜 시드 고정 런. 시드 RNG가 이미 전제 (D-004) | — |
 | Localization | idea | later | ko/en. 인게임 문자열은 처음부터 키로 분리 | — |
 
@@ -71,8 +73,8 @@
 
 1. **M1, 그레이박스 코어 루프:** wave-economy + 타워 2종 + 설치 · done when: 도형만으로 30웨이브를 끝까지 플레이할 수 있고, 커브 체커 결과와 실제 플레이 난이도가 같은 방향이다
 2. **M2, 드래프트와 주사위:** card-draft + dice-wave + Summon units(주인공 + 편성) + Build HUD · done when: 타워 특화 / 유닛 특화 / 혼합 세 빌드로 30웨이브 클리어가 가능하고, 주사위 적군 강화 빈도(16.7%)가 스트레스가 아닌지 플레이로 확인된다. 영구 강화와 상점은 M3
-3. **M3, 콘텐츠와 밸런스:** 타워 5종, 적 6종, 유닛 4기(주인공+상점 3), Shop, Stages 3개, Codex 12조합, Run save · done when: **스테이지 3개가 각자의 편성 코스트 상한 전제로 커브 체커 0 error**, 지배적 타워 없음(한 타워만으로 25웨이브 이상 불가), 1런에 조합 2~3개 완성, 첫 추가 유닛까지 3~5런
-4. **M4, 웹 출시:** 아트, 사운드, Monetization, Speed tiers, 웹 배포 · done when: 30웨이브(동시 적 최대 66마리, 스폰 간격 0.45초)에서 중급 안드로이드 브라우저 30fps 이상 · 데스크톱 60fps, 리워드 광고 동작
+3. **M3, 콘텐츠와 밸런스:** Quests, Endless mode, 타워 5종, 적 6종, 유닛 4기(주인공+상점 3), Shop, Stages 3개, Codex 12조합, Run save · done when: **스테이지 3개가 각자의 편성 코스트 상한 전제로 커브 체커 0 error**, 지배적 타워 없음(한 타워만으로 25웨이브 이상 불가), 1런에 조합 2~3개 완성, 첫 추가 유닛까지 3~5런
+4. **M4, 웹 출시:** 아트, 사운드, Monetization, Speed tiers, **Leaderboards(서버 필요)**, 웹 배포 · done when: 30웨이브(동시 적 최대 66마리, 스폰 간격 0.45초)에서 중급 안드로이드 브라우저 30fps 이상 · 데스크톱 60fps, 리워드 광고 동작
 5. **M5, 앱/Steam 래핑:** Capacitor 앱스토어, Tauri 또는 Electron Steam 빌드 · done when: 동일 시뮬레이션 코어로 세 플랫폼 빌드가 나온다
 
 ## Decisions
@@ -92,6 +94,7 @@
 | D-011 | 2026-12-04 | 타워 5종의 수치를 **커브에서 역산**한다: 슬롯 **12개**, 3티어 **비용·DPS ×5**. 그 결과 둘을 함께 조정 — **2스테이지 방어력 0.15 → 0.25**, **카드 공격력·공속 공동 상한 +140%p → +40%p** | 슬롯 8개 또는 20개; 4티어 이상; 카드 상한 유지하고 타워를 약화 | 30웨이브 필요 실효 DPS 3,831 / 누적 골드 35,684에서 역산하면 슬롯 12 × T3(raw 500 DPS, 누적 3,100골드)가 요구치의 102%·골드의 104%로 거의 정확히 맞는다(8개면 ×5로 닿지 않고, 20개면 T2로 충분해 3티어가 장식이 된다). **방어력 0.15는 철갑탄 가격 성립 구간이 18골드뿐이라 카운터가 체감되지 않아** 0.25로 올렸다(구간 33골드). **카드 ×2.4를 타워 102%에 곱하면 245%로 pressure가 0.38이 되어** 공동 상한을 ×1.4로 내렸다 — 타워 쪽이 역산값이므로 카드가 양보한다 | [towers](features/towers/design.md), [stages](features/stages/design.md), [card-draft](features/card-draft/design.md) |
 | D-012 | 2026-12-04 | **편성 코스트 상한을 제거하고 골드 소환으로 교체.** 편성 최대 **3기**, 소환·부활은 런 중 **골드**로, 소환 비용은 **등급별 차등**(80/100/120/180)이고 상점에서 미리 확인 가능. 강화는 소환 비용을 **체감적으로** 올린다(DPS ×1.8 / 비용 ×1.5). 스테이지 레버는 **시작 골드**로 이동 | 코스트 상한 유지(D-008 b); 소환 무료 + 상한만; 소환 비용을 DPS와 같은 비율로 올리기 | 유닛이 타워와 **같은 골드 예산**을 쓰면 이미 검증된 골드 커브가 계정 파워를 자동으로 묶는다 — 별도 상한이 과잉이 된다. 소환이 무료면 계정 파워가 공짜로 들어오고, 측정상 **+20 DPS만 공짜여도 초반 pressure가 0.62→0.52**로 떨어진다. 비용이 DPS와 같은 비율로 오르면 강화가 무의미해지므로 체감 증가(효율 +20%, 전체 예산의 약 6%)로 묶는다. 레버 교체로 `start_gold` 400/500은 수치가 그대로여서 **두 커브 모두 재검증 없이 유효** | [summon-units](features/summon-units/design.md), [stages](features/stages/design.md), [wave-economy](features/wave-economy/design.md), [towers](features/towers/design.md) |
 | D-013 | 2026-12-04 | **D-003을 번복한다**: 타워는 맵마다 다르게 정의된 **건설 구역**에 설치되고, 타워마다 **땅 크기**가 다르며(1×1/1×2/2×2), **빈 땅은 적이 통과하고 타워가 서면 우회한다.** 단 **경로 길이는 11~13타일(설계값 12 ±1)** 로 묶고, 경로를 완전히 끊는 설치는 거부한다 | 고정 슬롯 유지(D-003); 전통적 메이즈 TD(경로 길이 자유) | 위치 선정이 전술이 되면 같은 웨이브 구조에서도 맵마다 플레이가 달라진다 — 숫자 외의 유일한 스테이지 변주 수단이다. 다만 커브 체커로 측정하니 **킬존 허용폭이 11~13타일뿐**이다(14부터 쉬움 구간, 18이면 무의미). 전통적 메이즈는 경로를 2~3배로 늘리므로 이 커브와 공존 불가 → **우회는 국소적이고, 가치는 "시간 벌기"가 아니라 "적을 내 사거리로 밀어넣기"다.** 미로를 주요 메커닉으로 하려면 커브를 미로 완성 길이에서 튜닝해야 하는데, 그러면 미로를 못 짠 초보가 pressure 1.1의 벽을 만난다 | [towers](features/towers/design.md), [stages](features/stages/design.md), [wave-economy](features/wave-economy/design.md) |
+| D-014 | 2026-12-04 | **리텐션 축을 추가한다**: 일간 3 / 주간 5 퀘스트, 주간 랭킹 보드 2종(스테이지·무제한), 둘의 보상은 **훈장**이고 상점에서 소환석으로 환전한다. 무제한 모드를 `later` → MVP로 승격하고 **바운티 성장률 1.095** 전용 커브를 준다 | 퀘스트·랭킹이 소환석을 직접 지급; 영구 누적 보드; 무제한을 1스테이지 커브로 그대로 연장; 소환석을 "구매용/강화용"으로 분할 | 훈장을 거치면 **환전율 하나로 전체 메타 수급을 조절**할 수 있다 — 직접 지급이면 퀘스트를 손댈 때마다 런 보상 밸런스가 흔들린다. 반면 소환석 분할은 "새 유닛 vs 강화" 선택을 이미 단일 재화가 만들고 있어서 단계만 늘린다 → 재화 분할 기준은 "사용처가 다른가"가 아니라 **"수급을 따로 조정해야 하는가"**. 무제한은 1스테이지 값(1.080)으로 연장하면 **35웨이브에서 전원이 멈춰** 보드가 무의미하고, 1.105 이상은 벽이 사라져 **순위가 실력이 아니라 플레이 시간**이 된다 — 1.095만 둘을 만족(이론적 벽 59) | [quests](features/quests/design.md), [leaderboards](features/leaderboards/design.md), [endless-mode](features/endless-mode/design.md), [shop](features/shop/design.md) |
 
 ## Open questions
 
@@ -109,6 +112,9 @@
 - **Risks:**
   - **"steam 같은 콘솔게임"이 문자 그대로 Switch/PS/Xbox라면 D-002가 뒤집힌다.** 웹 래핑은 콘솔에 올라가지 않는다. Steam/PC를 뜻한 것이라면 현재 결정 유지. 확인 필요
   - **영구 강화가 커브를 녹이는 것**이 이제 1순위 리스크다. 체커로 측정된 사실이다(계정 파워 +20 DPS → 초반 pressure 0.52, +40 → 0.43). 방어선은 편성 코스트 상한 하나뿐이고, **상한을 올리거나 강화의 코스트 증가를 없애는 순간 `stage-N.json`의 수치는 무효가 된다**(D-008). 스테이지를 추가할 때마다 그 상한으로 커브를 다시 스윕하는 것이 M3의 실제 작업량이다
+  - **랭킹 보드에 서버가 필요하다.** 지금까지 설계는 전부 클라이언트로 돌지만 보드는 백엔드 없이 불가능하다 — D-002의 "엔진 하나로 전 플랫폼"과 별개의 인프라 비용이고, M4에 넣을지 미룰지 결정이 필요하다([leaderboards](features/leaderboards/design.md) Open questions)
+  - **메타 수급의 70%가 런 밖(퀘스트·랭킹)에서 나올 수 있다.** 환전율 5 기준 주간 추가 수급 4,400 소환석 vs 런 보상 1,900이다. 코어 루프가 "조건 달성 작업"으로 변하는 위험이라 **환전율 2를 제안**했는데, 리텐션 수치는 5가 유리하므로 사업 판단이 필요하다([shop](features/shop/design.md) Numbers)
+  - **랭킹 보상이 파워 재화다.** 상위권이 다음 주에 유리해지는 구조이고, 격차를 1.8배로 좁혀 묶었지만 독점이 관측되면 1.3배까지 줄여야 한다. 치장 축이 생기면 랭킹 보상을 파워에서 빼는 것이 근본 해결이다
   - **소환석을 팔자는 압력**이 출시 후 반드시 들어온다. 파는 순간 pillar 4, D-001, Steam 밸런스 동일 약속이 동시에 깨지고, 그때는 되돌릴 수 없다(이미 산 사람이 있으므로). D-008 (a)를 근거로 거절할 것
   - **스테이지 래더가 콘텐츠 비용이다.** 스테이지마다 커브 스윕 + 적 구성 + 레벨 아트가 필요하다. 출시 3개는 "한 스테이지를 3번 만든다"가 아니라 "세 번 밸런싱한다"는 뜻. 1·2스테이지는 스윕을 마쳤고([stages](features/stages/design.md)) 3스테이지는 미정
   - **스테이지 차이가 지금은 숫자뿐이다.** 웨이브 구조·레인·맵이 전부 같고 적 HP와 방어력만 오른다. 숫자만으로 3스테이지까지 지루하지 않은지가 M3의 핵심 질문이고, 아니라면 스테이지별 레인 수나 적 구성 변화가 추가 비용으로 들어온다
@@ -124,6 +130,7 @@
 
 ## Change log
 
+**0.9 (2026-12-04):** 리텐션 축 추가(D-014) — [quests](features/quests/design.md)(일간 3/주간 5), [leaderboards](features/leaderboards/design.md)(주간 보드 2종 + 티어 보상), [shop](features/shop/design.md)(재화 3종 구조와 훈장 환전), [endless-mode](features/endless-mode/design.md) MVP 승격(바운티 1.095, 이론적 벽 59웨이브).
 **0.8 (2026-12-04):** 유닛을 **골드로 소환·부활**하고 편성 3기로 고정, 코스트 상한 제거 → 스테이지 레버를 시작 골드로 이동(D-012). 타워를 **맵별 건설 구역 + 땅 크기 + 적 우회**로 변경하며 D-003 번복(D-013), 경로 길이 11~13타일 제약을 커브에서 도출. `start_gold` 수치가 그대로여서 두 커브 모두 재검증 없이 유효.
 **0.7 (2026-12-04):** [towers](features/towers/design.md) 설계 — 5종 확정, 슬롯 12개와 3티어 ×5 배율을 커브에서 역산(D-011). 연쇄 조정: 2스테이지 방어력 0.25, 카드 공동 상한 +40%p.
 **0.6 (2026-12-04):** 적군 강화 합계를 런 시작 시 4~5개 공개 + 런마다 변경(D-010). 확률 예산 11~14/36으로 16.7% → 약 33%, 보상을 숫자 희귀도 2단계 + 카드 선택지로 재설계.
