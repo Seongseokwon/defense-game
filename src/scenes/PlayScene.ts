@@ -1,23 +1,34 @@
 import Phaser from 'phaser';
 import stage1 from '../../docs/data/stage-1.json';
 import type { StageData } from '../sim/stage.ts';
-import { parseMap, flowField } from '../sim/map.ts';
+import { parseMap, flowField, pathFrom } from '../sim/map.ts';
 import { STAGE1_MAP } from '../sim/maps.ts';
 import { createRun, step, startWave, TICK, type Run } from '../sim/run.ts';
+import { TOWERS, TOWER_KINDS, MAX_TIER, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
 const TILE = 32;
-const COLOR = { wall: 0x3f3a34, lane: 0x8e867a, zone: 0x635c52, tower: 0xffd24a, crystal: 0x4ad8d0, spawn: 0x8a4a7a, outline: 0x1a1420, text: '#fff8e0' };
+const COLOR = { wall: 0x3f3a34, lane: 0x8e867a, zone: 0x635c52, crystal: 0x4ad8d0, spawn: 0x8a4a7a, outline: 0x1a1420, path: 0xfff8e0, ok: 0x7ee07e, bad: 0xff5a5a, text: '#fff8e0' };
+const TOWER_COLOR: Record<TowerKind, number> = { arrow: 0xffd24a, pierce: 0xcdd4dc, frost: 0x4ad8d0, antiair: 0x5aa8ff, cannon: 0xff8c3a };
 const ENEMY_COLOR: Record<string, number> = { grunt: 0x8a4a7a, runner: 0xc070b0, swarm: 0xb05a9a, armored: 0x5e3052, flying: 0x9a7ad8, boss: 0x3a1a32 };
 const ENEMY_SIZE: Record<string, number> = { swarm: 0.25, boss: 0.6 };
+const FONT = { fontFamily: 'monospace', fontSize: '16px', color: COLOR.text };
+const BTN = { ...FONT, color: '#1a1420', backgroundColor: '#cdd4dc', padding: { x: 6, y: 4 } };
 
-// 그레이박스: 도형만 그린다. 규칙은 src/sim에 두고 이 씬은 읽고 그리기만 한다 (D-004).
+// 그레이박스: 도형만 그린다. 규칙은 src/sim에 두고 이 씬은 입력을 sim 명령으로 바꾸고 상태를 그리기만 한다 (D-004).
 export default class PlayScene extends Phaser.Scene {
   private run!: Run;
   private acc = 0;
-  private enemyGfx!: Phaser.GameObjects.Graphics;
-  private towerGfx!: Phaser.GameObjects.Graphics;
+  private building: TowerKind | null = null;
+  private selected: Tower | null = null;
+  private hover = -1;
+  private gfx!: Phaser.GameObjects.Graphics;
+  private overlay!: Phaser.GameObjects.Graphics;
   private hud!: Phaser.GameObjects.Text;
+  private msg!: Phaser.GameObjects.Text;
   private startBtn!: Phaser.GameObjects.Text;
+  private buildBtns: Phaser.GameObjects.Text[] = [];
+  private upBtn!: Phaser.GameObjects.Text;
+  private sellBtn!: Phaser.GameObjects.Text;
 
   constructor() {
     super('play');
@@ -26,10 +37,12 @@ export default class PlayScene extends Phaser.Scene {
   init() {
     this.run = createRun(stage1 as StageData, parseMap(STAGE1_MAP));
     this.acc = 0;
+    this.building = null;
+    this.selected = null;
   }
 
   create() {
-    const g = this.run.grid;
+    const g = this.run.grid, W = this.scale.width, H = this.scale.height;
     const tiles = this.add.graphics();
     g.cells.forEach((c, i) => {
       tiles.fillStyle(c === '#' ? COLOR.wall : c === 'B' ? COLOR.zone : COLOR.lane).fillRect((i % g.w) * TILE, Math.floor(i / g.w) * TILE, TILE, TILE);
@@ -40,42 +53,108 @@ export default class PlayScene extends Phaser.Scene {
     this.add.circle((goal % g.w + 1) * TILE, (Math.floor(goal / g.w) + 0.5) * TILE, TILE * 0.8, COLOR.crystal).setStrokeStyle(3, COLOR.outline);
     this.add.rectangle((g.spawn % g.w + 0.5) * TILE, (Math.floor(g.spawn / g.w) + 0.5) * TILE, TILE * 0.8, TILE * 0.8, COLOR.spawn).setStrokeStyle(2, COLOR.outline);
 
-    this.towerGfx = this.add.graphics();
-    this.enemyGfx = this.add.graphics();
-    this.hud = this.add.text(8, 8, '', { fontFamily: 'monospace', fontSize: '16px', color: COLOR.text });
-    this.startBtn = this.add.text(this.scale.width - 8, this.scale.height - 8, ' START ', {
-      fontFamily: 'monospace', fontSize: '24px', color: '#1a1420', backgroundColor: '#ffd24a',
-    }).setOrigin(1, 1).setInteractive({ useHandCursor: true });
-    this.startBtn.on('pointerdown', () => startWave(this.run));
+    this.gfx = this.add.graphics();
+    this.overlay = this.add.graphics();
+    this.hud = this.add.text(8, 8, '', FONT);
+    this.msg = this.add.text(W / 2, 40, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
 
-    // 임시 배치: 건설 구역 칸 클릭으로 막기 토글. 다음 단계에서 타워로 바뀐다.
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      const i = Math.floor(p.worldY / TILE) * g.w + Math.floor(p.worldX / TILE);
-      if (g.cells[i] !== 'B') return;
-      const b = this.run.blocked;
-      if (b.has(i)) b.delete(i); else b.add(i);
-      this.run.dist = flowField(g, b);
+    // 하단: 건설 메뉴 (build-hud rule 1)
+    TOWER_KINDS.forEach((k, n) => {
+      const b = this.add.text(8 + n * 128, H - 8, `${n + 1} ${TOWERS[k].name} ${TOWERS[k].cost}`, BTN).setOrigin(0, 1).setInteractive({ useHandCursor: true });
+      b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.toggleBuild(k); });
+      this.buildBtns.push(b);
     });
+    this.startBtn = this.button(W - 8, H - 8, ' START ', () => startWave(this.run)).setStyle({ fontSize: '22px', backgroundColor: '#ffd24a' }).setOrigin(1, 1);
+    this.upBtn = this.button(W - 8, 48, '', () => this.selected && this.report(upgrade(this.run, this.selected.id))).setOrigin(1, 0);
+    this.sellBtn = this.button(W - 8, 80, '', () => {
+      if (this.selected && !this.report(sell(this.run, this.selected.id))) this.selected = null;
+    }).setOrigin(1, 0);
+
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { this.hover = this.cellAt(p); });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(this.cellAt(p)));
+    const kb = this.input.keyboard!;
+    TOWER_KINDS.forEach((k, n) => kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][n]}`, () => this.toggleBuild(k)));
+    kb.on('keydown-ESC', () => { this.building = null; this.selected = null; });
+    kb.on('keydown-SPACE', () => startWave(this.run));
+    kb.on('keydown-U', () => this.selected && this.report(upgrade(this.run, this.selected.id)));
+  }
+
+  private button(x: number, y: number, label: string, fn: () => unknown) {
+    const b = this.add.text(x, y, label, BTN).setInteractive({ useHandCursor: true });
+    b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); fn(); });
+    return b;
+  }
+
+  private cellAt(p: Phaser.Input.Pointer) {
+    const g = this.run.grid, x = Math.floor(p.worldX / TILE), y = Math.floor(p.worldY / TILE);
+    return x >= 0 && y >= 0 && x < g.w && y < g.h ? y * g.w + x : -1;
+  }
+
+  private toggleBuild(k: TowerKind) {
+    this.building = this.building === k ? null : k;
+    this.selected = null;
+  }
+
+  private report(err: string | null) {
+    this.msg.setText(err ?? '');
+    if (err) this.time.delayedCall(1500, () => this.msg.setText(''));
+    return err;
+  }
+
+  private onClick(cell: number) {
+    if (cell < 0) return;
+    if (this.building) {
+      if (!this.report(place(this.run, this.building, cell)) && this.run.gold < TOWERS[this.building].cost) this.building = null;
+      return;
+    }
+    this.selected = this.run.towers.find((t) => t.cells.includes(cell)) ?? null;
   }
 
   update(_time: number, delta: number) {
     // 고정 틱 누산기 (wave-economy rule 8). 탭 전환 후 몰아치기 방지로 0.25초 상한.
     this.acc = Math.min(this.acc + delta / 1000, 0.25);
     while (this.acc >= TICK) { step(this.run); this.acc -= TICK; }
+    if (this.selected && !this.run.towers.includes(this.selected)) this.selected = null;
     this.draw();
   }
 
   private draw() {
     const r = this.run, g = r.grid;
-    this.towerGfx.clear().fillStyle(COLOR.tower).lineStyle(2, COLOR.outline);
-    for (const i of r.blocked) this.towerGfx.fillRect((i % g.w) * TILE + 4, Math.floor(i / g.w) * TILE + 4, TILE - 8, TILE - 8);
-
-    const eg = this.enemyGfx.clear();
+    const gx = this.gfx.clear();
+    for (const t of r.towers) {
+      const xs = t.cells.map((c) => c % g.w), ys = t.cells.map((c) => Math.floor(c / g.w));
+      const x0 = Math.min(...xs) * TILE + 3, y0 = Math.min(...ys) * TILE + 3;
+      const w = (Math.max(...xs) + 1) * TILE - 3 - x0, h = (Math.max(...ys) + 1) * TILE - 3 - y0;
+      gx.fillStyle(TOWER_COLOR[t.kind]).fillRect(x0, y0, w, h).lineStyle(2, COLOR.outline).strokeRect(x0, y0, w, h);
+      for (let k = 0; k < t.tier; k++) gx.fillStyle(COLOR.outline).fillRect(x0 + 3 + k * 6, y0 + 3, 4, 4); // 티어 점 (티어는 오버레이, D-015)
+    }
     for (const e of r.enemies) {
       const rad = (ENEMY_SIZE[e.type] ?? 0.35) * TILE, x = e.x * TILE, y = e.y * TILE;
-      eg.fillStyle(ENEMY_COLOR[e.type] ?? 0xffffff).fillCircle(x, y, rad).lineStyle(2, COLOR.outline).strokeCircle(x, y, rad);
-      eg.fillStyle(0x1a1420).fillRect(x - rad, y - rad - 6, rad * 2, 3).fillStyle(0x7ee07e).fillRect(x - rad, y - rad - 6, rad * 2 * (e.hp / e.maxHp), 3);
+      gx.fillStyle(ENEMY_COLOR[e.type] ?? 0xffffff).fillCircle(x, y, rad).lineStyle(2, e.slowLeft > 0 ? 0x4ad8d0 : COLOR.outline).strokeCircle(x, y, rad);
+      gx.fillStyle(COLOR.outline).fillRect(x - rad, y - rad - 6, rad * 2, 3).fillStyle(COLOR.ok).fillRect(x - rad, y - rad - 6, rad * 2 * Math.max(0, e.hp / e.maxHp), 3);
     }
+
+    // 배치 고스트 + 사거리 + 바뀔 경로 (build-hud rule 5)
+    const ov = this.overlay.clear();
+    let blocked = r.blocked;
+    if (this.building && this.hover >= 0) {
+      const cells = footprint(r, this.building, this.hover) ?? [this.hover];
+      const err = placeError(r, this.building, this.hover);
+      ov.fillStyle(err ? COLOR.bad : COLOR.ok, 0.45);
+      for (const c of cells) ov.fillRect((c % g.w) * TILE, Math.floor(c / g.w) * TILE, TILE, TILE);
+      const cx = cells.reduce((s, c) => s + (c % g.w) + 0.5, 0) / cells.length, cy = cells.reduce((s, c) => s + Math.floor(c / g.w) + 0.5, 0) / cells.length;
+      ov.lineStyle(1, COLOR.path, 0.8).strokeCircle(cx * TILE, cy * TILE, TOWERS[this.building].range * TILE);
+      if (!err) blocked = new Set([...r.blocked, ...cells]);
+      this.msg.setText(err ?? '');
+    }
+    const path = pathFrom(g, blocked === r.blocked ? r.dist : flowField(g, blocked), g.spawn, blocked);
+    if (path) ov.lineStyle(2, COLOR.path, 0.5).strokePoints(path.map((i) => new Phaser.Math.Vector2((i % g.w + 0.5) * TILE, (Math.floor(i / g.w) + 0.5) * TILE)));
+
+    const s = this.selected;
+    if (s) ov.lineStyle(2, COLOR.path, 0.9).strokeCircle(s.x * TILE, s.y * TILE, TOWERS[s.kind].range * TILE);
+    this.upBtn.setVisible(!!s).setText(s ? (s.tier >= MAX_TIER ? '최대 티어' : `U 업그레이드 ${upgradeCost(s)}`) : '');
+    this.sellBtn.setVisible(!!s).setText(s ? `매각 +${sellValue(s)}` : '');
+    this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
     this.hud.setText(`♥ ${r.lives}  G ${r.gold}  웨이브 ${Math.min(r.wave + 1, 30)}/30  ${phase}  ${Math.round(this.game.loop.actualFps)}fps`);

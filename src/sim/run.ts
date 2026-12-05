@@ -1,6 +1,7 @@
 // 런 상태와 고정 틱 시뮬레이션. Phaser 의존 없음 (D-004). 좌표 단위는 타일.
 import type { StageData, EnemyGroup } from './stage.ts';
 import { type Grid, flowField, nextStep, cellCenter } from './map.ts';
+import { type Tower, fireTowers } from './towers.ts';
 
 export const TICK = 1 / 60;
 export const BUILD_TIME = 10; // 빌드 페이즈 최대 대기 (wave-economy rule 1)
@@ -37,6 +38,7 @@ export interface Run {
   spawnIdx: number;
   enemies: Enemy[];
   blocked: Set<number>;
+  towers: Tower[];
   dist: Float64Array;
   nextId: number;
   leaked: number; // 이번 런 누적 리크 마리 수
@@ -46,7 +48,7 @@ export function createRun(stage: StageData, grid: Grid): Run {
   const blocked = new Set<number>();
   return {
     stage, grid, tick: 0, gold: stage.start_gold, lives: START_LIVES, wave: 0, phase: 'build',
-    buildLeft: BUILD_TIME, waveTime: 0, spawns: [], spawnIdx: 0, enemies: [], blocked,
+    buildLeft: BUILD_TIME, waveTime: 0, spawns: [], spawnIdx: 0, enemies: [], blocked, towers: [],
     dist: flowField(grid, blocked), nextId: 1, leaked: 0,
   };
 }
@@ -98,15 +100,13 @@ function moveEnemy(run: Run, e: Enemy): boolean {
 }
 
 // 경로 진행도: 목표까지 남은 거리. 작을수록 앞선 적 (타겟팅 first).
-export const remaining = (run: Run, e: Enemy) =>
-  run.dist[e.cell] + Math.hypot(cellCenter(run.grid, e.cell)[0] - e.x, cellCenter(run.grid, e.cell)[1] - e.y);
-
-export function killEnemy(run: Run, e: Enemy) {
-  run.gold += e.bounty;
+export function remaining(run: Run, e: Enemy): number {
+  const [cx, cy] = cellCenter(run.grid, e.cell);
+  return run.dist[e.cell] + Math.hypot(cx - e.x, cy - e.y);
 }
 
-// 타워 사격 등 다른 시스템이 끼어드는 자리. 1틱 진행.
-export function step(run: Run, act?: (run: Run) => void) {
+// 1틱 진행.
+export function step(run: Run) {
   if (run.phase === 'won' || run.phase === 'lost') return;
   run.tick++;
   if (run.phase === 'build') {
@@ -125,8 +125,9 @@ export function step(run: Run, act?: (run: Run) => void) {
   });
   if (run.lives === 0) { run.phase = 'lost'; return; }
 
-  act?.(run);
-  run.enemies = run.enemies.filter((e) => e.hp > 0 || (killEnemy(run, e), false));
+  fireTowers(run, (e) => remaining(run, e));
+  for (const e of run.enemies) if (e.hp <= 0) run.gold += e.bounty;
+  run.enemies = run.enemies.filter((e) => e.hp > 0);
 
   if (run.spawnIdx === run.spawns.length && run.enemies.length === 0) {
     run.gold += run.stage.waves[run.wave].clear_bonus;
