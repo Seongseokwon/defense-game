@@ -49,12 +49,12 @@
 | Shop | designed | MVP | 재화 3종(골드·소환석·훈장) 구조의 home. 유닛·강화 판매, 훈장 환전 | [design](features/shop/design.md) |
 | Quests | designed | MVP | 일간 3 / 주간 5. 훈장 보상. 플레이 방식을 바꾸는 조건만 쓴다 | [design](features/quests/design.md) |
 | Leaderboards | designed | MVP | 주간 보드 2종(스테이지·무제한) + 티어 보상. 배속 중립, 시드 검증 | [design](features/leaderboards/design.md) |
-| Codex | idea | MVP | 조합 도감. 칸은 공개·레시피는 발견까지 숨김(D-009). 발견 시 계열 변종 카드가 풀에 추가 | — |
-| Speed tiers | idea | MVP | 1x 기본 / 1.5x 스테이지 해금 / 2x 광고 버프 / 3x 회원권 (D-006) | — |
+| Codex | designed | MVP | 조합 12개(타워 5 / 유닛 4 / 혼합 3). 칸은 공개·레시피는 발견까지 숨김(D-009). 첫 발견 시 변종 카드 + 소환석 100 | [design](features/codex/design.md) |
+| Speed tiers | designed | MVP | 1x 기본 / 1.5x 1스테이지 첫 클리어 / 2x 광고 버프 30분 / 3x 회원권 (D-006). 성능은 3x에서 잰다 | [design](features/speed-tiers/design.md) |
 | Enemies | designed | MVP | 6종: 그런트 / 러너 / 장갑 / 비행 / 스웜 / 보스. 각자 게으른 빌드 하나를 응징. 마리 수·바운티는 그대로, HP 쪽만 구성 | [design](features/enemies/design.md) |
-| Build HUD | idea | MVP | 빌드 메뉴, 다음 웨이브 프리뷰, 배속 토글, 타겟팅 선택 | — |
-| Run save | idea | MVP | 런 중단 저장(브라우저 종료 복구) + 메타 해금 저장, 버전 마이그레이션 | — |
-| Monetization | idea | MVP | 리워드 광고(카드 1장 추가, 주사위 리롤, 2x 배속 버프) + 광고 제거 IAP + **회원권**(3x 배속 등) | — |
+| Build HUD | designed | MVP | 상단 바, 다음 웨이브 프리뷰, START 링, 배치 모드(경로 미리보기·거부 이유), 타워 패널, 유닛 소환 바 | [design](features/build-hud/design.md) |
+| Run save | designed | MVP | 런 저장 = 시드 + 입력 기록 재생(랭킹 검증과 공유), 메타 저장 = 버전 JSON + 마이그레이션 + 백업 | [design](features/run-save/design.md) |
+| Monetization | designed | MVP | 리워드 광고 3지면(카드 4장 런당 5회, 리롤, 2x) + Results 전면 광고 + 광고 제거 + **회원권**(3x) + Steam 프리미엄 | [design](features/monetization/design.md) |
 | Meta unlocks | idea | later | 런 결과로 타워 해금. 카드 풀 확장은 Codex, 유닛 파워는 Summon units가 담당 | — |
 | Endless mode | designed | MVP | 30웨이브 이후 무한. 바운티 성장률 1.095로 이론적 벽 59웨이브 | [design](features/endless-mode/design.md) |
 | Daily seed | idea | later | 날짜 시드 고정 런. 시드 RNG가 이미 전제 (D-004) | — |
@@ -144,6 +144,7 @@
 **0.11 (2026-12-05):** 결정 변경 이후 남아 있던 옛 표현 정리 — 적군 강화 16.7% → 약 33%(D-010), 편성 코스트 상한 → 시작 골드·골드 소환(D-012), 슬롯 → 건설 구역(D-013), 경로 길이 11~15 → 11~13타일, 카드 공동 상한 미결 → 확정(D-011), 2스테이지 pressure 표기를 체커 실측(0.69~0.87)에 맞춤. 수치 변경 없음.
   이어서 **적 6종과 30웨이브 구성 설계**(D-016, [enemies](features/enemies/design.md)) — 커브 재스윕: 1스테이지 0.53~0.92, 2스테이지 0.59~0.87(카운터 빌드 0 error), 화살탑만 빌드는 11웨이브에서 벽.
   유닛 등급을 기본 / 에픽 두 단계로, 구매 가격 1,500 / 3,000 소환석(D-017). 수입은 그대로.
+  MVP 미작성 문서 5개 초안: [codex](features/codex/design.md), [speed-tiers](features/speed-tiers/design.md), [build-hud](features/build-hud/design.md), [run-save](features/run-save/design.md), [monetization](features/monetization/design.md).
 **0.10 (2026-12-04):** 아트 방향 확정(D-015) — 플랫 + 두꺼운 아웃라인 + 17색 고정 팔레트, 타워 64px / 적 48px. 생성물 3장을 측정해 아웃라인 두께 공식과 정규화 파이프라인을 도출. 상세는 [art-direction-brief](../assets/art-direction-brief.md).
 **0.9 (2026-12-04):** 리텐션 축 추가(D-014) — [quests](features/quests/design.md)(일간 3/주간 5), [leaderboards](features/leaderboards/design.md)(주간 보드 2종 + 티어 보상), [shop](features/shop/design.md)(재화 3종 구조와 훈장 환전), [endless-mode](features/endless-mode/design.md) MVP 승격(바운티 1.095, 이론적 벽 59웨이브).
 **0.8 (2026-12-04):** 유닛을 **골드로 소환·부활**하고 편성 3기로 고정, 코스트 상한 제거 → 스테이지 레버를 시작 골드로 이동(D-012). 타워를 **맵별 건설 구역 + 땅 크기 + 적 우회**로 변경하며 D-003 번복(D-013), 경로 길이 11~13타일 제약을 커브에서 도출. `start_gold` 수치가 그대로여서 두 커브 모두 재검증 없이 유효.

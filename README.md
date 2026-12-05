@@ -22,6 +22,11 @@
 | [docs/features/summon-units/design.md](docs/features/summon-units/design.md) | 소환 유닛 — 주인공 + 상점 3기, 영구 강화, 골드 소환·부활, 편성 3기 |
 | [docs/features/towers/design.md](docs/features/towers/design.md) | 타워 5종 — 건설 구역, 땅 크기, 적 우회, 3티어 |
 | [docs/features/enemies/design.md](docs/features/enemies/design.md) | 적 6종과 30웨이브 구성 — 카운터 빌드 / 화살탑만 빌드 두 커브 |
+| [docs/features/codex/design.md](docs/features/codex/design.md) | 도감 — 조합 12개, 첫 발견 보상 |
+| [docs/features/speed-tiers/design.md](docs/features/speed-tiers/design.md) | 배속 4단 — 획득 조건, 토글 |
+| [docs/features/build-hud/design.md](docs/features/build-hud/design.md) | 런 화면 조작면 — 프리뷰, 배치, 패널 |
+| [docs/features/run-save/design.md](docs/features/run-save/design.md) | 런 저장(입력 기록 재생) + 메타 저장 |
+| [docs/features/monetization/design.md](docs/features/monetization/design.md) | 리워드 광고 3지면, 광고 제거, 회원권, Steam 프리미엄 |
 | [docs/features/stages/design.md](docs/features/stages/design.md) | 스테이지 래더 — 스테이지별 시작 골드와 적 수치 |
 | [docs/features/shop/design.md](docs/features/shop/design.md) | 상점 — 재화 3종(골드·소환석·훈장), 훈장 환전 |
 | [docs/features/quests/design.md](docs/features/quests/design.md) | 퀘스트 — 일간 3 / 주간 5, 훈장 보상 |
