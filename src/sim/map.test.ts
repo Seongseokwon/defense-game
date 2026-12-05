@@ -26,3 +26,10 @@ test('완전 차단이면 경로 없음', () => {
   const blocked = new Set([2]);
   assert.equal(pathFrom(g, flowField(g, blocked), g.spawn, blocked), null);
 });
+
+test('샌드박스 맵: 구역을 전부 채워도 경로가 열려 있다 (킬존 제약은 검사하지 않음)', async () => {
+  const { TEST_MAP } = await import('./maps.ts');
+  const g = parseMap(TEST_MAP);
+  const all = new Set(g.zone);
+  assert.ok(pathFrom(g, flowField(g, all), g.spawn, all));
+});

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import stage1 from '../../docs/data/stage-1.json';
 import type { StageData } from '../sim/stage.ts';
 import { parseMap, flowField, pathFrom } from '../sim/map.ts';
-import { STAGE1_MAP } from '../sim/maps.ts';
+import { STAGE1_MAP, TEST_MAP } from '../sim/maps.ts';
 import { createRun, step, startWave, TICK, type Run } from '../sim/run.ts';
 import { TOWERS, TOWER_KINDS, MAX_TIER, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
@@ -40,10 +40,10 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   init() {
-    this.run = createRun(stage1 as StageData, parseMap(STAGE1_MAP));
-    this.acc = 0;
-    // 개발용: ?wave=30&gold=99999 로 후반 웨이브 바로 테스트 (M4 성능 기준: 30웨이브 동시 66마리)
+    // 개발용: ?map=test 샌드박스 맵, ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 30웨이브 동시 66마리)
     const q = new URLSearchParams(location.search);
+    this.run = createRun(stage1 as StageData, parseMap(q.get('map') === 'test' ? TEST_MAP : STAGE1_MAP));
+    this.acc = 0;
     if (q.has('wave')) this.run.wave = Math.min(29, Math.max(0, Number(q.get('wave')) - 1));
     if (q.has('gold')) this.run.gold = Number(q.get('gold'));
     this.building = null;
