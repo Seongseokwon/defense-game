@@ -9,7 +9,14 @@ start_gold 는 그 스테이지의 실제 시작 골드다. 소환 유닛도 타
 (D-012) 별도 전력 환산이 필요 없다 - 골드는 골드다.
 시작 골드는 스테이지 진행으로 해금되고, 이것이 스테이지 난이도 상승을 상쇄하는 레버다.
 
+적 구성(D-016): 웨이브의 마리 수·바운티·클리어 보너스는 그대로 두고, 그 마리 수를 적 6종에
+나눠 HP 쪽만 바꾼다. 그래서 골드 커브는 그런트만 있던 때와 같다.
+그룹의 hp / armor 는 체커용 "기준 타워(화살탑) 환산값"이다 - 플레이어가 그 적의 카운터
+타워를 쓴다고 가정하고, 카운터의 골드/DPS 비율을 HP에 곱했다. 실제 게임 수치는 real 에 있다.
+--arrow-only DIR 은 화살탑만 쓰는 게으른 빌드의 스펙을 DIR 에 쓴다(벽이 나는 게 정상).
+
 수치의 근거와 플레이 의미: docs/features/wave-economy/design.md
+적 6종과 웨이브 구성: docs/features/enemies/design.md
 스테이지 스케일링: docs/features/stages/design.md
 """
 import json, pathlib, sys
@@ -30,32 +37,114 @@ STAGES = {
 }
 
 
+# 적 6종. hp 는 그 웨이브 그런트 HP 대비 배율, speed 는 타일/초, armor 는 고유 방어력
+# (스테이지 방어력보다 크면 이 값). counter 는 카운터 타워 골드/DPS ÷ 화살탑 5.00
+# (docs/features/towers/design.md 카운터 표). arrow 는 화살탑만 쓸 때의 피해 배율.
+ENEMIES = {
+    "grunt":   {"hp": 1.0, "speed": 2.0, "armor": 0.0, "counter": 1.0,  "arrow": 1.0},
+    "runner":  {"hp": 0.8, "speed": 3.2, "armor": 0.0, "counter": 1.0,  "arrow": 1.0},   # 빙결탑은 DPS를 더하지 않아 환산 없음
+    "swarm":   {"hp": 0.5, "speed": 2.4, "armor": 0.0, "counter": 1.0,  "arrow": 1.0},   # 대포탑 2.78은 4마리 겹칠 때만 - 보수적으로 1.0
+    "armored": {"hp": 1.2, "speed": 1.6, "armor": 0.4, "counter": 1.15, "arrow": 1.0},   # 철갑탄 5.75, 방어 무시
+    "flying":  {"hp": 1.0, "speed": 2.4, "armor": 0.0, "counter": 0.867, "arrow": 0.5},  # 대공탑 4.33, 지상 타워 피해 50%
+    "boss":    {"hp": 8.0, "speed": 1.0, "armor": 0.0, "counter": 1.0,  "arrow": 1.0},
+}
+SWARM_SPACING = 0.5        # 스웜 그룹 간격 배율. 단 SPACING_LAST(0.45) 밑으로는 안 내린다(M4 성능 기준)
+
+# 웨이브 구성: 웨이브 -> [(타입, 비율)]. 없는 웨이브는 그런트만. 보스는 비율 대신 1마리.
+# 새 타입은 단독으로 먼저 등장하고 다음 웨이브부터 섞인다(wave-economy rule 9).
+# 주사위 웨이브(5/10/15/20/25)는 적군 버프 +20% 여유를 위해 가벼운 구성이다.
+SCHEDULE = {
+    3: [("runner", 1.0)],
+    4: [("grunt", 0.5), ("runner", 0.5)],
+    5: [("runner", 1.0)],
+    7: [("swarm", 1.0)],
+    8: [("grunt", 0.5), ("swarm", 0.5)],
+    10: [("grunt", 0.5), ("runner", 0.3), ("swarm", 0.2)],
+    11: [("armored", 1.0)],
+    12: [("boss", 1), ("grunt", 0.6), ("armored", 0.4)],
+    13: [("grunt", 0.5), ("runner", 0.5)],
+    14: [("grunt", 0.5), ("armored", 0.5)],
+    15: [("grunt", 0.5), ("runner", 0.5)],
+    16: [("flying", 1.0)],
+    17: [("grunt", 0.6), ("flying", 0.4)],
+    18: [("armored", 0.4), ("swarm", 0.6)],
+    19: [("grunt", 0.4), ("flying", 0.3), ("runner", 0.3)],
+    20: [("grunt", 0.4), ("swarm", 0.3), ("runner", 0.3)],
+    21: [("armored", 0.5), ("grunt", 0.5)],
+    22: [("flying", 0.5), ("grunt", 0.5)],
+    23: [("grunt", 0.4), ("armored", 0.3), ("runner", 0.3)],
+    24: [("boss", 1), ("grunt", 0.4), ("flying", 0.3), ("armored", 0.3)],
+    25: [("grunt", 0.4), ("swarm", 0.3), ("flying", 0.3)],
+    26: [("armored", 0.5), ("runner", 0.5)],
+    27: [("flying", 0.5), ("grunt", 0.5)],
+    28: [("swarm", 0.4), ("armored", 0.3), ("flying", 0.3)],
+    29: [("grunt", 0.4), ("runner", 0.3), ("swarm", 0.3)],
+    30: [("boss", 1), ("grunt", 0.25), ("armored", 0.1), ("flying", 0.2), ("runner", 0.2), ("swarm", 0.25)],
+}
+DICE_WAVES = (5, 10, 15, 20, 25)
+
+
 def spacing(n: int) -> float:
     """웨이브 n의 스폰 간격(초). 1 -> SPACING_FIRST, WAVES -> SPACING_LAST."""
     t = (n - 1) / (WAVES - 1)
     return round(SPACING_FIRST + (SPACING_LAST - SPACING_FIRST) * t, 3)
 
 
-def spec(stage: int) -> dict:
+def split(n: int) -> list[tuple[str, int]]:
+    """웨이브 n의 (타입, 마리 수). 합계는 항상 COUNT + COUNT_STEP*(n-1)."""
+    total = COUNT + COUNT_STEP * (n - 1)
+    mix = SCHEDULE.get(n, [("grunt", 1.0)])
+    fixed = [(k, int(v)) for k, v in mix if k == "boss"]
+    rest = total - sum(c for _, c in fixed)
+    shares = [(k, v) for k, v in mix if k != "boss"]
+    counts = [(k, round(rest * v)) for k, v in shares[:-1]]
+    counts.append((shares[-1][0], rest - sum(c for _, c in counts)))
+    return fixed + counts   # 보스를 첫 그룹에 둔다: 체커 window가 마지막 그룹의 통과 시간을 쓰므로 느린 보스가 끝에 오면 압박이 가려진다
+
+
+def spec(stage: int, arrow_only: bool = False) -> dict:
     st = STAGES[stage]
-    waves = [{
-        "groups": [{
-            "hp": round(st["hp"] * st["hp_growth"] ** (n - 1)),
-            "count": COUNT + COUNT_STEP * (n - 1),
-            "speed": SPEED,
-            "spacing": spacing(n),
-            "bounty": int(st["bounty"] * st["bounty_growth"] ** (n - 1)),
-            "armor": st["armor"],
-        }],
-        "clear_bonus": CLEAR_BONUS + CLEAR_BONUS_STEP * (n - 1),
-    } for n in range(1, WAVES + 1)]
+    waves = []
+    for n in range(1, WAVES + 1):
+        base_hp = st["hp"] * st["hp_growth"] ** (n - 1)
+        groups = []
+        for kind, count in split(n):
+            e = ENEMIES[kind]
+            real_hp = round(base_hp * e["hp"])
+            real_armor = max(st["armor"], e["armor"])
+            if arrow_only:   # 화살탑: 방어력 그대로, 비행은 피해 50%
+                hp, armor = real_hp / e["arrow"], real_armor
+            elif e["counter"] != 1.0 and kind == "armored":   # 철갑탄: 방어 무시, 대신 골드/DPS 1.15배
+                hp, armor = real_hp * e["counter"], 0.0
+            else:
+                hp, armor = real_hp * e["counter"], real_armor
+            sp = spacing(n)
+            if kind == "swarm":
+                sp = max(SPACING_LAST, round(sp * SWARM_SPACING, 3))
+            groups.append({
+                "type": kind,
+                "hp": round(hp, 1),
+                "count": count,
+                "speed": e["speed"],
+                "spacing": sp,
+                "bounty": int(st["bounty"] * st["bounty_growth"] ** (n - 1)),
+                "armor": armor,
+                "real": {"hp": real_hp, "armor": real_armor},
+            })
+        waves.append({"groups": groups, "clear_bonus": CLEAR_BONUS + CLEAR_BONUS_STEP * (n - 1)})
     return {"start_gold": st["start_gold"],
             "tower": TOWER, "kill_zone": KILL_ZONE, "efficiency": EFFICIENCY, "waves": waves}
 
 
 if __name__ == "__main__":
-    out_dir = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "docs/data")
+    args = sys.argv[1:]
+    arrow_only = "--arrow-only" in args
+    if arrow_only:
+        args.remove("--arrow-only")
+    out_dir = pathlib.Path(args[0] if args else "docs/data")
     for stage in STAGES:
-        p = out_dir / f"stage-{stage}.json"
-        p.write_text(json.dumps(spec(stage), indent=2) + "\n", encoding="utf-8")
-        print(f"{p}: 30웨이브, 적 1110마리, 시작 골드 {STAGES[stage]['start_gold']}")
+        name = f"stage-{stage}.arrow-only.json" if arrow_only else f"stage-{stage}.json"
+        p = out_dir / name
+        p.write_text(json.dumps(spec(stage, arrow_only), indent=2) + "\n", encoding="utf-8")
+        total = sum(c for n in range(1, WAVES + 1) for _, c in split(n))
+        print(f"{p}: 30웨이브, 적 {total}마리, 시작 골드 {STAGES[stage]['start_gold']}")

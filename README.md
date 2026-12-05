@@ -21,6 +21,7 @@
 | [docs/features/dice-wave/design.md](docs/features/dice-wave/design.md) | 주사위 웨이브 — 양방향(적군 강화 포함) 유계 테이블 |
 | [docs/features/summon-units/design.md](docs/features/summon-units/design.md) | 소환 유닛 — 주인공 + 상점 3기, 영구 강화, 골드 소환·부활, 편성 3기 |
 | [docs/features/towers/design.md](docs/features/towers/design.md) | 타워 5종 — 건설 구역, 땅 크기, 적 우회, 3티어 |
+| [docs/features/enemies/design.md](docs/features/enemies/design.md) | 적 6종과 30웨이브 구성 — 카운터 빌드 / 화살탑만 빌드 두 커브 |
 | [docs/features/stages/design.md](docs/features/stages/design.md) | 스테이지 래더 — 스테이지별 시작 골드와 적 수치 |
 | [docs/features/shop/design.md](docs/features/shop/design.md) | 상점 — 재화 3종(골드·소환석·훈장), 훈장 환전 |
 | [docs/features/quests/design.md](docs/features/quests/design.md) | 퀘스트 — 일간 3 / 주간 5, 훈장 보상 |
@@ -42,7 +43,7 @@ python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-
 python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-2.json
 ```
 
-현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.62~0.93, 2스테이지 0.69~0.87 (목표 밴드 0.6~0.95)
+현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.53~0.92, 2스테이지 0.59~0.87 (목표 밴드 0.6~0.95, 단독 첫 등장 웨이브만 살짝 아래). 화살탑만 쓰면 두 스테이지 모두 11웨이브에서 벽 — `python tools/gen_waves.py --arrow-only <dir>`
 
 > 체커는 Claude Code 스킬 폴더에 있고 이 레포에 없다. 다른 사람이 클론하면 위 명령은 동작하지 않는다 — 협업자가 생기면 `tools/`로 복사해야 한다.
 
