@@ -50,7 +50,7 @@ export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = fa
     if (run.phase === 'build') startWave(run);
     const wave = run.wave;
     step(run);
-    if (run.wave !== wave || run.phase === 'lost') {
+    if (run.wave !== wave || (run.phase as string) === 'lost') { // step()이 phase를 바꾸는 걸 TS가 모른다
       log.push({ wave: wave + 1, leaked: run.leaked - leakedBefore, lives: run.lives, gold: run.gold });
       leakedBefore = run.leaked;
     }
