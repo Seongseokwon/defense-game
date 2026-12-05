@@ -56,7 +56,7 @@ function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean) {
       const [kind, x, y] = plan[next.i];
       if (run.gold < TOWERS[kind].cost) return;
       const err = place(run, kind, y * run.grid.w + x);
-      if (err === '적이 지나는 중') return; // 다음 틱에 재시도
+      if (err === '적이 지나는 중' || (err === '경로를 막습니다' && run.enemies.length)) return; // 다음 틱에 재시도 (걷는 적이 갇히는 자리였을 수 있다)
       if (err) throw new Error(`plan step ${next.i} ${kind}@${x},${y}: ${err}`); // 계획 오류를 조용히 넘기지 않는다
       next.i++;
       continue;

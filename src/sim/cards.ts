@@ -11,17 +11,19 @@ export interface Card { options: Effect[] } // 1개 = 일반, 2개 = 택1 카드
 
 // [카드 1장 수치, 단독 상한] — card-draft Numbers. %p 단위는 퍼센트 그대로(15 = +15%p)
 export const STATS: Record<StatKey, { name: string; value: number; cap: number; unit: string }> = {
-  'tower.damage': { name: '타워 공격력', value: 15, cap: 100, unit: '%' },
-  'tower.rate': { name: '타워 공격속도', value: 12, cap: 100, unit: '%' },
-  'tower.range': { name: '타워 사거리', value: 0.5, cap: 3, unit: '타일' },
-  'tower.crit': { name: '타워 치명타', value: 8, cap: 40, unit: '%' },
-  'tower.pierce': { name: '타워 방어관통', value: 10, cap: 60, unit: '%' },
-  'common.gold': { name: '골드 획득', value: 10, cap: 50, unit: '%' },
-  'common.slow': { name: '감속 강화', value: 8, cap: 40, unit: '%' },
-  'common.shield': { name: '수정 구슬 실드', value: 1, cap: 8, unit: '라이프' },
+  'tower.damage': { name: '타워 공격력', value: 5, cap: 20, unit: '%' },
+  'tower.rate': { name: '타워 공격속도', value: 4, cap: 20, unit: '%' },
+  'tower.range': { name: '타워 사거리', value: 0.25, cap: 0.5, unit: '타일' },
+  'tower.crit': { name: '타워 치명타', value: 4, cap: 20, unit: '%' },
+  'tower.pierce': { name: '타워 방어관통', value: 5, cap: 10, unit: '%' },
+  'common.gold': { name: '골드 획득', value: 2, cap: 4, unit: '%' },
+  'common.slow': { name: '감속 강화', value: 5, cap: 20, unit: '%' },
+  'common.shield': { name: '수정 구슬 실드', value: 1, cap: 5, unit: '라이프' },
 };
 export const STAT_KEYS = Object.keys(STATS) as StatKey[];
-export const ATTACK_CAP = 40; // 공격력 + 공격속도 공동 상한 (rule 4c)
+// 화력 공동 상한 (rule 4c): 이 키들의 합계. 치명타(x2)도 기대 DPS를 같은 %만큼 올리므로 같이 묶는다
+export const JOINT = { keys: ['tower.damage', 'tower.rate', 'tower.crit'] as StatKey[], cap: 20 };
+const jointSum = (m: Mods) => JOINT.keys.reduce((s, k) => s + m[k], 0);
 const CHOICE_SHARE = 0.3; // 택1 카드 비율 (rule 4b)
 // 택1 카드 조합. 같은 드래프트에서 키가 겹치지 않아야 한다(rule 7)
 const CHOICES: [StatKey, StatKey][] = [
@@ -35,7 +37,7 @@ export const emptyMods = (): Mods => Object.fromEntries(STAT_KEYS.map((k) => [k,
 // 상한에 닿은 타입은 풀에서 빠진다 (rule 3, 4c)
 export function available(mods: Mods, key: StatKey): boolean {
   if (mods[key] >= STATS[key].cap) return false;
-  if ((key === 'tower.damage' || key === 'tower.rate') && mods['tower.damage'] + mods['tower.rate'] >= ATTACK_CAP) return false;
+  if (JOINT.keys.includes(key) && jointSum(mods) >= JOINT.cap) return false;
   return true;
 }
 
@@ -43,7 +45,7 @@ export function available(mods: Mods, key: StatKey): boolean {
 export function apply(mods: Mods, e: Effect): number {
   if (e.key === 'gold.now') return e.value;
   let v = Math.min(e.value, STATS[e.key].cap - mods[e.key]);
-  if (e.key === 'tower.damage' || e.key === 'tower.rate') v = Math.min(v, ATTACK_CAP - mods['tower.damage'] - mods['tower.rate']);
+  if (JOINT.keys.includes(e.key)) v = Math.min(v, JOINT.cap - jointSum(mods));
   mods[e.key] += Math.max(0, v);
   return 0;
 }
@@ -54,6 +56,7 @@ export function streamFor(seed: number, wave: number, tag: number): () => number
   return () => { const [n, r] = rngStep(s); s = n; return r; };
 }
 export const DRAFT_TAG = 1;
+export const FILL = { partial: 25, empty: 50 }; // 풀 부족 시 골드 카드 (Edge cases)
 
 export function drawCards(mods: Mods, rand: () => number, n = 3): Card[] {
   const used = new Set<StatKey>();
@@ -67,7 +70,7 @@ export function drawCards(mods: Mods, rand: () => number, n = 3): Card[] {
     let keys: StatKey[] | null = null;
     if (choices.length && rand() < CHOICE_SHARE) keys = pick(choices);
     else if (singles.length) keys = [pick(singles)];
-    if (!keys) { out.push({ options: [{ key: 'gold.now', value: any ? 50 : 100 }] }); continue; } // Edge cases: 남은 타입 부족 → 골드 50, 풀 소진 → 골드 100
+    if (!keys) { out.push({ options: [{ key: 'gold.now', value: any ? FILL.partial : FILL.empty }] }); continue; } // Edge cases: 남은 타입 부족 → 골드 50, 풀 소진 → 골드 100
     keys.forEach((k) => used.add(k));
     out.push({ options: keys.map((k) => ({ key: k, value: STATS[k].value })) });
   }
