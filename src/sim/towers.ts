@@ -27,7 +27,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
 };
 export const TOWER_KINDS = Object.keys(TOWERS) as TowerKind[];
 
-export const AREA_BUDGET = 12; // towers rule 2
+export const TOWER_CAP = 12; // 타워 수 상한 (towers rule 2, D-023). 땅 크기는 자리만 차지하고 상한은 기 수로 센다
 const TIER_MUL = 5; // 티어마다 비용·DPS ×5 (rule 3)
 export const MAX_TIER = 3;
 const SELL_REFUND = 0.7;
@@ -60,7 +60,7 @@ export function footprint(run: Run, kind: TowerKind, anchor: number): number[] |
 export function placeError(run: Run, kind: TowerKind, anchor: number): string | null {
   const cells = footprint(run, kind, anchor);
   if (!cells || cells.some((c) => run.grid.cells[c] !== 'B' || run.blocked.has(c))) return '건설 구역 밖';
-  if (run.blocked.size + cells.length > AREA_BUDGET) return '면적 부족';
+  if (run.towers.length >= TOWER_CAP) return '타워 수 상한';
   if (run.gold < TOWERS[kind].cost) return '골드 부족';
   const cellOf = (e: Enemy) => Math.floor(e.y) * run.grid.w + Math.floor(e.x);
   if (run.enemies.some((e) => cells.includes(e.cell) || cells.includes(cellOf(e)))) return '적이 지나는 중';

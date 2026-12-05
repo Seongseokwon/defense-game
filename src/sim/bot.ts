@@ -5,13 +5,17 @@ import { parseMap, type MapDef } from './map.ts';
 import { createRun, step, startWave, type Run } from './run.ts';
 import { place, upgrade, upgradeCost, TOWERS, MAX_TIER, type TowerKind } from './towers.ts';
 
-export type Plan = [TowerKind, number][]; // [타워, 건설 구역 인덱스(행 우선)]
+export type Plan = [TowerKind, number, number][]; // [타워, x, y] 앵커(왼쪽 위) 타일 좌표
 
-// 섬 3×4: 0-3 / 4-7 / 8-11. 대포 2×2(0,1,4,5) + 대공 1×2(2,6) + 1×1 여섯 칸 = 12.
-// 등장 순서대로 카운터를 준비한다 (러너 3 · 스웜 7 · 장갑 11 · 비행 16).
-export const COUNTER_PLAN: Plan = [['arrow', 8], ['arrow', 9], ['arrow', 10], ['frost', 3], ['cannon', 0], ['pierce', 11], ['pierce', 7], ['antiair', 2]];
+// 1스테이지 맵(구역 y 7~9, x 3~26) 기준. 타워 12기(TOWER_CAP). 등장 순서대로 카운터를 준비한다 (러너 3 · 스웜 7 · 장갑 11 · 비행 16).
+export const COUNTER_PLAN: Plan = [
+  ['arrow', 22, 7], ['arrow', 23, 7], ['arrow', 22, 9], ['arrow', 23, 9], // 1웨이브 400골드
+  ['frost', 24, 8], ['cannon', 18, 7], ['pierce', 21, 7], ['pierce', 21, 9],
+  ['antiair', 20, 7], ['arrow', 24, 7], ['pierce', 24, 9], ['cannon', 16, 7],
+];
+// 이전 3×4 섬 자리(x 21~24)에 화살탑 12기 — 체커의 화살탑만 커브와 비교용
+export const ARROW_PLAN: Plan = Array.from({ length: 12 }, (_, k) => ['arrow', 21 + (k % 4), 7 + Math.floor(k / 4)] as [TowerKind, number, number]);
 const COUNTER: Record<string, TowerKind> = { grunt: 'arrow', runner: 'arrow', boss: 'arrow', swarm: 'cannon', armored: 'pierce', flying: 'antiair' };
-export const ARROW_PLAN: Plan = Array.from({ length: 12 }, (_, k) => ['arrow', k] as [TowerKind, number]);
 
 export interface WaveLog { wave: number; leaked: number; lives: number; gold: number }
 
@@ -27,9 +31,11 @@ function focus(run: Run): TowerKind {
 function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean) {
   for (;;) {
     if (next.i < plan.length) {
-      const [kind, z] = plan[next.i];
+      const [kind, x, y] = plan[next.i];
       if (run.gold < TOWERS[kind].cost) return;
-      if (place(run, kind, run.grid.zone[z])) return; // 적이 지나는 중 등: 다음 틱에 재시도
+      const err = place(run, kind, y * run.grid.w + x);
+      if (err === '적이 지나는 중') return; // 다음 틱에 재시도
+      if (err) throw new Error(`plan step ${next.i} ${kind}@${x},${y}: ${err}`); // 계획 오류를 조용히 넘기지 않는다
       next.i++;
       continue;
     }

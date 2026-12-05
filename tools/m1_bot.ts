@@ -1,4 +1,4 @@
-// M1 검증: node --experimental-strip-types tools/m1_bot.ts [stage-1|stage-2]
+// M1 검증 요약: node --experimental-strip-types tools/m1_bot.ts [stage-1|stage-2]. 계획별 상세는 tools/m1_plans.ts
 import { readFileSync } from 'node:fs';
 import { playBot, COUNTER_PLAN, ARROW_PLAN } from '../src/sim/bot.ts';
 import { STAGE1_MAP } from '../src/sim/maps.ts';

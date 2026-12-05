@@ -1,4 +1,4 @@
-// 맵 격자, 경로(흐름장), 킬존 측정. Phaser 의존 없음 (D-004).
+// 맵 격자와 경로(흐름장). Phaser 의존 없음 (D-004).
 // 문자: '#' 벽 · '.' 통로 · 'B' 건설 구역(비어 있으면 통과) · 'S' 스폰 · 'C' 수정 구슬(목표)
 
 export interface MapDef {
@@ -13,8 +13,6 @@ export interface Grid {
   goals: number[];
   zone: number[]; // 건설 구역 칸
 }
-
-export const ARROW_RANGE = 4.0; // 기준 타워 사거리 — 킬존 정의의 기준 (towers 표)
 
 export function parseMap(def: MapDef): Grid {
   const h = def.rows.length;
@@ -121,23 +119,4 @@ export function pathFrom(g: Grid, dist: Float64Array, from: number, blocked: Set
     path.push(i);
   }
   return path;
-}
-
-// 킬존 = 경로 중 건설 구역 어느 칸에서든 기준 사거리(4.0) 안에 드는 길이(타일). 커브의 kill_zone(12)이 이 값이다.
-export function killZoneLength(g: Grid, path: number[], range = ARROW_RANGE): number {
-  const center = (i: number) => [(i % g.w) + 0.5, Math.floor(i / g.w) + 0.5];
-  const zc = g.zone.map(center);
-  const inRange = (x: number, y: number) => zc.some(([zx, zy]) => (x - zx) ** 2 + (y - zy) ** 2 <= range * range);
-  const STEP = 0.01;
-  let len = 0;
-  for (let k = 1; k < path.length; k++) {
-    const [ax, ay] = center(path[k - 1]), [bx, by] = center(path[k]);
-    const segLen = Math.hypot(bx - ax, by - ay);
-    const n = Math.round(segLen / STEP);
-    for (let s = 0; s < n; s++) {
-      const t = (s + 0.5) / n;
-      if (inRange(ax + (bx - ax) * t, ay + (by - ay) * t)) len += segLen / n;
-    }
-  }
-  return len;
 }

@@ -8,23 +8,23 @@ import { createRun, step, startWave, type Enemy } from './run.ts';
 import { place, placeError, upgrade, sell, upgradeCost, fireTowers } from './towers.ts';
 
 const newRun = () => createRun(stage1 as StageData, parseMap(STAGE1_MAP));
-const zone = (run: ReturnType<typeof newRun>, k: number) => run.grid.zone[k]; // 섬 3×4: 행마다 4칸
+const at = (run: ReturnType<typeof newRun>, x: number, y: number) => y * run.grid.w + x; // 구역: y 7~9, x 3~26
 
 test('설치 거부 이유', () => {
   const run = newRun();
   assert.equal(placeError(run, 'arrow', 0), '건설 구역 밖');
-  assert.equal(placeError(run, 'cannon', zone(run, 3)), '건설 구역 밖'); // 섬 오른쪽 끝에서 2×2는 삐져나감
+  assert.equal(placeError(run, 'cannon', at(run, 10, 10)), '건설 구역 밖'); // 2×2가 y 11(벽)로 삐져나감
   run.gold = 50;
-  assert.equal(placeError(run, 'arrow', zone(run, 0)), '골드 부족');
+  assert.equal(placeError(run, 'arrow', at(run, 10, 8)), '골드 부족');
   run.gold = 1e6;
-  for (let k = 0; k < 12; k++) assert.equal(place(run, 'arrow', zone(run, k)), null);
-  assert.equal(run.blocked.size, 12);
+  for (let k = 0; k < 12; k++) assert.equal(place(run, 'cannon', at(run, 3 + 2 * k, 7)), null); // 큰 타워도 1기로 센다
+  assert.equal(placeError(run, 'arrow', at(run, 3, 9)), '타워 수 상한');
 });
 
 test('3티어 누적 3100골드(화살탑), 매각 70%', () => {
   const run = newRun();
   run.gold = 1e6;
-  place(run, 'arrow', zone(run, 0));
+  place(run, 'arrow', at(run, 10, 7));
   const t = run.towers[0];
   assert.equal(upgradeCost(t), 500);
   upgrade(run, t.id); upgrade(run, t.id);
@@ -39,10 +39,10 @@ test('3티어 누적 3100골드(화살탑), 매각 70%', () => {
 test('피해: 방어력 감쇄, 철갑탄 방어 무시, 지상 타워→비행 50%', () => {
   const run = newRun();
   run.gold = 1e6;
-  place(run, 'arrow', zone(run, 0));
-  place(run, 'pierce', zone(run, 1));
+  place(run, 'arrow', at(run, 10, 7));
+  place(run, 'pierce', at(run, 11, 7));
   const t = run.towers;
-  const mk = (type: string, armor: number): Enemy => ({ id: 0, type, hp: 1000, maxHp: 1000, armor, speed: 0, bounty: 0, x: t[0].x, y: t[0].y + 1, cell: zone(run, 4), slowLeft: 0 });
+  const mk = (type: string, armor: number): Enemy => ({ id: 0, type, hp: 1000, maxHp: 1000, armor, speed: 0, bounty: 0, x: t[0].x, y: t[0].y + 1, cell: at(run, 10, 8), slowLeft: 0 });
   const hit = (e: Enemy, towerIdx: number) => {
     run.enemies = [e];
     const keep = run.towers;
@@ -60,9 +60,18 @@ test('피해: 방어력 감쇄, 철갑탄 방어 무시, 지상 타워→비행 
 
 test('화살탑 4기면 1웨이브를 리크 없이 막는다', () => {
   const run = newRun();
-  for (let k = 0; k < 4; k++) assert.equal(place(run, 'arrow', zone(run, 4 + k)), null);
+  for (let k = 0; k < 4; k++) assert.equal(place(run, 'arrow', at(run, 21 + k, 8)), null);
   startWave(run);
   while (run.phase === 'wave') step(run);
   assert.equal(run.leaked, 0);
   assert.equal(run.wave, 1);
+});
+
+test('일자 벽으로 길을 끊는 설치는 거부 (레인 5줄 → 다섯 번째에서 거부)', () => {
+  const run = newRun();
+  run.gold = 1e6;
+  for (let y = 6; y <= 9; y++) assert.equal(place(run, 'arrow', at(run, 15, y)), null);
+  assert.equal(placeError(run, 'arrow', at(run, 15, 10)), '경로를 막습니다');
+  // 지그재그 미로는 허용: 다음 열은 반대쪽을 비워 둔다
+  for (let y = 7; y <= 10; y++) assert.equal(place(run, 'arrow', at(run, 17, y)), null);
 });
