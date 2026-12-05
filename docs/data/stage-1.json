@@ -11,14 +11,14 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 87.0,
+          "hp": 89.0,
           "count": 8,
           "speed": 2.0,
           "spacing": 0.9,
           "bounty": 6,
           "armor": 0.0,
           "real": {
-            "hp": 87,
+            "hp": 89,
             "armor": 0.0
           }
         }
@@ -29,14 +29,14 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 94.0,
+          "hp": 96.0,
           "count": 10,
           "speed": 2.0,
           "spacing": 0.884,
           "bounty": 6,
           "armor": 0.0,
           "real": {
-            "hp": 94,
+            "hp": 96,
             "armor": 0.0
           }
         }
@@ -60,14 +60,14 @@
         },
         {
           "type": "runner",
-          "hp": 82.0,
+          "hp": 83.0,
           "count": 4,
           "speed": 3.2,
           "spacing": 0.869,
           "bounty": 6,
           "armor": 0.0,
           "real": {
-            "hp": 82,
+            "hp": 83,
             "armor": 0.0
           }
         }
@@ -109,14 +109,14 @@
       "groups": [
         {
           "type": "runner",
-          "hp": 97.0,
+          "hp": 96.0,
           "count": 16,
           "speed": 3.2,
           "spacing": 0.838,
           "bounty": 8,
           "armor": 0.0,
           "real": {
-            "hp": 97,
+            "hp": 96,
             "armor": 0.0
           }
         }
@@ -127,14 +127,14 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 131.0,
+          "hp": 129.0,
           "count": 18,
           "speed": 2.0,
           "spacing": 0.822,
           "bounty": 8,
           "armor": 0.0,
           "real": {
-            "hp": 131,
+            "hp": 129,
             "armor": 0.0
           }
         }
@@ -145,27 +145,27 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 143.0,
+          "hp": 139.0,
           "count": 14,
           "speed": 2.0,
           "spacing": 0.807,
           "bounty": 9,
           "armor": 0.0,
           "real": {
-            "hp": 143,
+            "hp": 139,
             "armor": 0.0
           }
         },
         {
           "type": "swarm",
-          "hp": 71.0,
+          "hp": 69.0,
           "count": 6,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 9,
           "armor": 0.0,
           "real": {
-            "hp": 71,
+            "hp": 69,
             "armor": 0.0
           }
         }
@@ -176,27 +176,27 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 155.0,
+          "hp": 150.0,
           "count": 11,
           "speed": 2.0,
           "spacing": 0.791,
           "bounty": 10,
           "armor": 0.0,
           "real": {
-            "hp": 155,
+            "hp": 150,
             "armor": 0.0
           }
         },
         {
           "type": "swarm",
-          "hp": 77.0,
+          "hp": 75.0,
           "count": 11,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 10,
           "armor": 0.0,
           "real": {
-            "hp": 77,
+            "hp": 75,
             "armor": 0.0
           }
         }
@@ -207,14 +207,14 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 168.0,
+          "hp": 161.0,
           "count": 24,
           "speed": 2.0,
           "spacing": 0.776,
           "bounty": 11,
           "armor": 0.0,
           "real": {
-            "hp": 168,
+            "hp": 161,
             "armor": 0.0
           }
         }
@@ -225,40 +225,40 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 168.0,
+          "hp": 160.0,
           "count": 13,
           "speed": 2.0,
           "spacing": 0.76,
           "bounty": 11,
           "armor": 0.0,
           "real": {
-            "hp": 168,
+            "hp": 160,
             "armor": 0.0
           }
         },
         {
           "type": "runner",
-          "hp": 135.0,
+          "hp": 128.0,
           "count": 8,
           "speed": 3.2,
           "spacing": 0.76,
           "bounty": 11,
           "armor": 0.0,
           "real": {
-            "hp": 135,
+            "hp": 128,
             "armor": 0.0
           }
         },
         {
           "type": "swarm",
-          "hp": 84.0,
+          "hp": 80.0,
           "count": 5,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 11,
           "armor": 0.0,
           "real": {
-            "hp": 84,
+            "hp": 80,
             "armor": 0.0
           }
         }
@@ -269,28 +269,28 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 199.0,
+          "hp": 187.0,
           "count": 20,
           "speed": 2.0,
           "spacing": 0.745,
           "bounty": 12,
           "armor": 0.0,
           "real": {
-            "hp": 199,
+            "hp": 187,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 273.7,
+          "hp": 257.6,
           "count": 8,
           "speed": 1.6,
           "spacing": 0.745,
           "bounty": 12,
           "armor": 0.0,
           "real": {
-            "hp": 238,
-            "armor": 0.4
+            "hp": 224,
+            "armor": 0.5
           }
         }
       ],
@@ -300,41 +300,41 @@
       "groups": [
         {
           "type": "boss",
-          "hp": 1725.0,
+          "hp": 1610.0,
           "count": 1,
           "speed": 1.0,
           "spacing": 0.729,
           "bounty": 13,
           "armor": 0.0,
           "real": {
-            "hp": 1725,
+            "hp": 1610,
             "armor": 0.0
           }
         },
         {
           "type": "grunt",
-          "hp": 216.0,
+          "hp": 201.0,
           "count": 17,
           "speed": 2.0,
           "spacing": 0.729,
           "bounty": 13,
           "armor": 0.0,
           "real": {
-            "hp": 216,
+            "hp": 201,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 297.8,
+          "hp": 278.3,
           "count": 12,
           "speed": 1.6,
           "spacing": 0.729,
           "bounty": 13,
           "armor": 0.0,
           "real": {
-            "hp": 259,
-            "armor": 0.4
+            "hp": 242,
+            "armor": 0.5
           }
         }
       ],
@@ -344,27 +344,27 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 234.0,
+          "hp": 249.0,
           "count": 16,
           "speed": 2.0,
           "spacing": 0.714,
           "bounty": 15,
           "armor": 0.0,
           "real": {
-            "hp": 234,
+            "hp": 249,
             "armor": 0.0
           }
         },
         {
           "type": "runner",
-          "hp": 187.0,
+          "hp": 199.0,
           "count": 16,
           "speed": 3.2,
           "spacing": 0.714,
           "bounty": 15,
           "armor": 0.0,
           "real": {
-            "hp": 187,
+            "hp": 199,
             "armor": 0.0
           }
         }
@@ -375,28 +375,28 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 254.0,
+          "hp": 233.0,
           "count": 17,
           "speed": 2.0,
           "spacing": 0.698,
           "bounty": 16,
           "armor": 0.0,
           "real": {
-            "hp": 254,
+            "hp": 233,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 350.8,
+          "hp": 322.0,
           "count": 17,
           "speed": 1.6,
           "spacing": 0.698,
           "bounty": 16,
           "armor": 0.0,
           "real": {
-            "hp": 305,
-            "armor": 0.4
+            "hp": 280,
+            "armor": 0.5
           }
         }
       ],
@@ -406,27 +406,27 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 276.0,
+          "hp": 302.0,
           "count": 18,
           "speed": 2.0,
           "spacing": 0.683,
           "bounty": 17,
           "armor": 0.0,
           "real": {
-            "hp": 276,
+            "hp": 302,
             "armor": 0.0
           }
         },
         {
           "type": "runner",
-          "hp": 221.0,
+          "hp": 241.0,
           "count": 18,
           "speed": 3.2,
           "spacing": 0.683,
           "bounty": 17,
           "armor": 0.0,
           "real": {
-            "hp": 221,
+            "hp": 241,
             "armor": 0.0
           }
         }
@@ -437,27 +437,27 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 300.0,
+          "hp": 271.0,
           "count": 27,
           "speed": 2.0,
           "spacing": 0.667,
           "bounty": 19,
           "armor": 0.0,
           "real": {
-            "hp": 300,
+            "hp": 271,
             "armor": 0.0
           }
         },
         {
           "type": "flying",
-          "hp": 260.1,
+          "hp": 235.0,
           "count": 11,
           "speed": 2.4,
           "spacing": 0.667,
           "bounty": 19,
           "armor": 0.0,
           "real": {
-            "hp": 300,
+            "hp": 271,
             "armor": 0.0
           }
         }
@@ -468,27 +468,27 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 326.0,
+          "hp": 262.0,
           "count": 24,
           "speed": 2.0,
           "spacing": 0.652,
           "bounty": 20,
           "armor": 0.0,
           "real": {
-            "hp": 326,
+            "hp": 262,
             "armor": 0.0
           }
         },
         {
           "type": "flying",
-          "hp": 282.6,
+          "hp": 227.2,
           "count": 16,
           "speed": 2.4,
           "spacing": 0.652,
           "bounty": 20,
           "armor": 0.0,
           "real": {
-            "hp": 326,
+            "hp": 262,
             "armor": 0.0
           }
         }
@@ -499,27 +499,27 @@
       "groups": [
         {
           "type": "armored",
-          "hp": 487.6,
+          "hp": 433.5,
           "count": 17,
           "speed": 1.6,
           "spacing": 0.636,
           "bounty": 22,
           "armor": 0.0,
           "real": {
-            "hp": 424,
-            "armor": 0.4
+            "hp": 377,
+            "armor": 0.5
           }
         },
         {
           "type": "swarm",
-          "hp": 177.0,
+          "hp": 157.0,
           "count": 25,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 22,
           "armor": 0.0,
           "real": {
-            "hp": 177,
+            "hp": 157,
             "armor": 0.0
           }
         }
@@ -530,40 +530,40 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 346.0,
+          "hp": 304.0,
           "count": 18,
           "speed": 2.0,
           "spacing": 0.621,
           "bounty": 23,
           "armor": 0.0,
           "real": {
-            "hp": 346,
+            "hp": 304,
             "armor": 0.0
           }
         },
         {
           "type": "flying",
-          "hp": 300.0,
+          "hp": 263.6,
           "count": 13,
           "speed": 2.4,
           "spacing": 0.621,
           "bounty": 23,
           "armor": 0.0,
           "real": {
-            "hp": 346,
+            "hp": 304,
             "armor": 0.0
           }
         },
         {
           "type": "runner",
-          "hp": 277.0,
+          "hp": 244.0,
           "count": 13,
           "speed": 3.2,
           "spacing": 0.621,
           "bounty": 23,
           "armor": 0.0,
           "real": {
-            "hp": 277,
+            "hp": 244,
             "armor": 0.0
           }
         }
@@ -574,40 +574,40 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 417.0,
+          "hp": 474.0,
           "count": 18,
           "speed": 2.0,
           "spacing": 0.605,
           "bounty": 25,
           "armor": 0.0,
           "real": {
-            "hp": 417,
+            "hp": 474,
             "armor": 0.0
           }
         },
         {
           "type": "swarm",
-          "hp": 209.0,
+          "hp": 237.0,
           "count": 14,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 25,
           "armor": 0.0,
           "real": {
-            "hp": 209,
+            "hp": 237,
             "armor": 0.0
           }
         },
         {
           "type": "runner",
-          "hp": 334.0,
+          "hp": 379.0,
           "count": 14,
           "speed": 3.2,
           "spacing": 0.605,
           "bounty": 25,
           "armor": 0.0,
           "real": {
-            "hp": 334,
+            "hp": 379,
             "armor": 0.0
           }
         }
@@ -618,27 +618,27 @@
       "groups": [
         {
           "type": "armored",
-          "hp": 625.6,
+          "hp": 541.6,
           "count": 24,
           "speed": 1.6,
           "spacing": 0.59,
           "bounty": 27,
           "armor": 0.0,
           "real": {
-            "hp": 544,
-            "armor": 0.4
+            "hp": 471,
+            "armor": 0.5
           }
         },
         {
           "type": "grunt",
-          "hp": 453.0,
+          "hp": 392.0,
           "count": 24,
           "speed": 2.0,
           "spacing": 0.59,
           "bounty": 27,
           "armor": 0.0,
           "real": {
-            "hp": 453,
+            "hp": 392,
             "armor": 0.0
           }
         }
@@ -649,27 +649,27 @@
       "groups": [
         {
           "type": "flying",
-          "hp": 426.6,
+          "hp": 347.7,
           "count": 25,
           "speed": 2.4,
           "spacing": 0.574,
           "bounty": 30,
           "armor": 0.0,
           "real": {
-            "hp": 492,
+            "hp": 401,
             "armor": 0.0
           }
         },
         {
           "type": "grunt",
-          "hp": 492.0,
+          "hp": 401.0,
           "count": 25,
           "speed": 2.0,
           "spacing": 0.574,
           "bounty": 30,
           "armor": 0.0,
           "real": {
-            "hp": 492,
+            "hp": 401,
             "armor": 0.0
           }
         }
@@ -680,40 +680,40 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 534.0,
+          "hp": 455.0,
           "count": 21,
           "speed": 2.0,
           "spacing": 0.559,
           "bounty": 32,
           "armor": 0.0,
           "real": {
-            "hp": 534,
+            "hp": 455,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 737.1,
+          "hp": 627.9,
           "count": 16,
           "speed": 1.6,
           "spacing": 0.559,
           "bounty": 32,
           "armor": 0.0,
           "real": {
-            "hp": 641,
-            "armor": 0.4
+            "hp": 546,
+            "armor": 0.5
           }
         },
         {
           "type": "runner",
-          "hp": 427.0,
+          "hp": 364.0,
           "count": 15,
           "speed": 3.2,
           "spacing": 0.559,
           "bounty": 32,
           "armor": 0.0,
           "real": {
-            "hp": 427,
+            "hp": 364,
             "armor": 0.0
           }
         }
@@ -724,54 +724,54 @@
       "groups": [
         {
           "type": "boss",
-          "hp": 4642.0,
+          "hp": 3921.0,
           "count": 1,
           "speed": 1.0,
           "spacing": 0.543,
           "bounty": 35,
           "armor": 0.0,
           "real": {
-            "hp": 4642,
+            "hp": 3921,
             "armor": 0.0
           }
         },
         {
           "type": "grunt",
-          "hp": 580.0,
+          "hp": 490.0,
           "count": 21,
           "speed": 2.0,
           "spacing": 0.543,
           "bounty": 35,
           "armor": 0.0,
           "real": {
-            "hp": 580,
+            "hp": 490,
             "armor": 0.0
           }
         },
         {
           "type": "flying",
-          "hp": 502.9,
+          "hp": 424.8,
           "count": 16,
           "speed": 2.4,
           "spacing": 0.543,
           "bounty": 35,
           "armor": 0.0,
           "real": {
-            "hp": 580,
+            "hp": 490,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 800.4,
+          "hp": 676.2,
           "count": 16,
           "speed": 1.6,
           "spacing": 0.543,
           "bounty": 35,
           "armor": 0.0,
           "real": {
-            "hp": 696,
-            "armor": 0.4
+            "hp": 588,
+            "armor": 0.5
           }
         }
       ],
@@ -781,40 +781,40 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 630.0,
+          "hp": 528.0,
           "count": 22,
           "speed": 2.0,
           "spacing": 0.528,
           "bounty": 38,
           "armor": 0.0,
           "real": {
-            "hp": 630,
+            "hp": 528,
             "armor": 0.0
           }
         },
         {
           "type": "swarm",
-          "hp": 315.0,
+          "hp": 264.0,
           "count": 17,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 38,
           "armor": 0.0,
           "real": {
-            "hp": 315,
+            "hp": 264,
             "armor": 0.0
           }
         },
         {
           "type": "flying",
-          "hp": 546.2,
+          "hp": 457.8,
           "count": 17,
           "speed": 2.4,
           "spacing": 0.528,
           "bounty": 38,
           "armor": 0.0,
           "real": {
-            "hp": 630,
+            "hp": 528,
             "armor": 0.0
           }
         }
@@ -825,27 +825,27 @@
       "groups": [
         {
           "type": "armored",
-          "hp": 944.1,
+          "hp": 722.2,
           "count": 29,
           "speed": 1.6,
           "spacing": 0.512,
           "bounty": 41,
           "armor": 0.0,
           "real": {
-            "hp": 821,
-            "armor": 0.4
+            "hp": 628,
+            "armor": 0.5
           }
         },
         {
           "type": "runner",
-          "hp": 547.0,
+          "hp": 418.0,
           "count": 29,
           "speed": 3.2,
           "spacing": 0.512,
           "bounty": 41,
           "armor": 0.0,
           "real": {
-            "hp": 547,
+            "hp": 418,
             "armor": 0.0
           }
         }
@@ -856,27 +856,27 @@
       "groups": [
         {
           "type": "flying",
-          "hp": 644.2,
+          "hp": 530.6,
           "count": 30,
           "speed": 2.4,
           "spacing": 0.497,
           "bounty": 44,
           "armor": 0.0,
           "real": {
-            "hp": 743,
+            "hp": 612,
             "armor": 0.0
           }
         },
         {
           "type": "grunt",
-          "hp": 743.0,
+          "hp": 612.0,
           "count": 30,
           "speed": 2.0,
           "spacing": 0.497,
           "bounty": 44,
           "armor": 0.0,
           "real": {
-            "hp": 743,
+            "hp": 612,
             "armor": 0.0
           }
         }
@@ -887,40 +887,40 @@
       "groups": [
         {
           "type": "swarm",
-          "hp": 404.0,
+          "hp": 330.0,
           "count": 25,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 47,
           "armor": 0.0,
           "real": {
-            "hp": 404,
+            "hp": 330,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 1114.3,
+          "hp": 909.6,
           "count": 19,
           "speed": 1.6,
           "spacing": 0.481,
           "bounty": 47,
           "armor": 0.0,
           "real": {
-            "hp": 969,
-            "armor": 0.4
+            "hp": 791,
+            "armor": 0.5
           }
         },
         {
           "type": "flying",
-          "hp": 699.7,
+          "hp": 571.4,
           "count": 18,
           "speed": 2.4,
           "spacing": 0.481,
           "bounty": 47,
           "armor": 0.0,
           "real": {
-            "hp": 807,
+            "hp": 659,
             "armor": 0.0
           }
         }
@@ -931,41 +931,41 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 877.0,
+          "hp": 852.0,
           "count": 26,
           "speed": 2.0,
           "spacing": 0.466,
           "bounty": 51,
           "armor": 0.0,
           "real": {
-            "hp": 877,
+            "hp": 852,
             "armor": 0.0
           }
         },
         {
           "type": "runner",
-          "hp": 701.0,
+          "hp": 682.0,
           "count": 19,
           "speed": 3.2,
           "spacing": 0.466,
           "bounty": 51,
           "armor": 0.0,
           "real": {
-            "hp": 701,
+            "hp": 682,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 1209.8,
+          "hp": 1176.4,
           "count": 19,
           "speed": 1.6,
           "spacing": 0.466,
           "bounty": 51,
           "armor": 0.0,
           "real": {
-            "hp": 1052,
-            "armor": 0.4
+            "hp": 1023,
+            "armor": 0.5
           }
         }
       ],
@@ -975,79 +975,79 @@
       "groups": [
         {
           "type": "boss",
-          "hp": 7615.0,
+          "hp": 6120.0,
           "count": 1,
           "speed": 1.0,
           "spacing": 0.45,
           "bounty": 55,
           "armor": 0.0,
           "real": {
-            "hp": 7615,
+            "hp": 6120,
             "armor": 0.0
           }
         },
         {
           "type": "grunt",
-          "hp": 952.0,
+          "hp": 765.0,
           "count": 16,
           "speed": 2.0,
           "spacing": 0.45,
           "bounty": 55,
           "armor": 0.0,
           "real": {
-            "hp": 952,
+            "hp": 765,
             "armor": 0.0
           }
         },
         {
           "type": "armored",
-          "hp": 1313.3,
+          "hp": 1055.7,
           "count": 6,
           "speed": 1.6,
           "spacing": 0.45,
           "bounty": 55,
           "armor": 0.0,
           "real": {
-            "hp": 1142,
-            "armor": 0.4
+            "hp": 918,
+            "armor": 0.5
           }
         },
         {
           "type": "flying",
-          "hp": 825.4,
+          "hp": 663.3,
           "count": 13,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 55,
           "armor": 0.0,
           "real": {
-            "hp": 952,
+            "hp": 765,
             "armor": 0.0
           }
         },
         {
           "type": "runner",
-          "hp": 762.0,
+          "hp": 612.0,
           "count": 13,
           "speed": 3.2,
           "spacing": 0.45,
           "bounty": 55,
           "armor": 0.0,
           "real": {
-            "hp": 762,
+            "hp": 612,
             "armor": 0.0
           }
         },
         {
           "type": "swarm",
-          "hp": 476.0,
+          "hp": 382.0,
           "count": 17,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 55,
           "armor": 0.0,
           "real": {
-            "hp": 476,
+            "hp": 382,
             "armor": 0.0
           }
         }
