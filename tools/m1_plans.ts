@@ -1,7 +1,7 @@
 // M1 검증: 배치 계획 × 업그레이드 전략(싼 순 / 다음 웨이브 카운터 우선). node --experimental-strip-types tools/m1_plans.ts [stage-1|stage-2]
 import { readFileSync } from 'node:fs';
 import { playBot, COUNTER_PLAN, ARROW_PLAN, type Plan } from '../src/sim/bot.ts';
-import { STAGE1_MAP } from '../src/sim/maps.ts';
+import { STAGE_MAPS } from '../src/sim/maps.ts';
 
 const name = process.argv[2] ?? 'stage-1';
 const stage = JSON.parse(readFileSync(new URL(`../docs/data/${name}.json`, import.meta.url), 'utf8'));
@@ -23,6 +23,6 @@ const plans: Record<string, Plan> = {
   ],
 };
 for (const [label, plan] of Object.entries(plans)) for (const adaptive of [false, true]) {
-  const { run, log } = playBot(stage, STAGE1_MAP, plan, adaptive);
+  const { run, log } = playBot(stage, STAGE_MAPS[name], plan, adaptive);
   console.log(`${label} ${adaptive ? '적응' : '싼순'}: ${run.phase === 'won' ? '클리어 ♥' + run.lives : 'w' + (run.wave + 1) + ' 패배'}  ${log.filter((l) => l.leaked).map((l) => 'w' + l.wave + ':-' + l.leaked).join(' ')}`);
 }

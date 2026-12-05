@@ -32,8 +32,8 @@ EFFICIENCY = 0.65                  # 사거리·쿨타임 손실을 반영한 �
 
 # 스테이지별로 바뀌는 것: 시작 골드 / 적 기본 HP / HP 성장률 / 방어력 / 바운티
 STAGES = {
-    1: {"start_gold": 550, "hp": 98, "hp_growth": 1.091, "armor": 0.00, "bounty": 6, "bounty_growth": 1.080},
-    2: {"start_gold": 650, "hp": 84, "hp_growth": 1.099, "armor": 0.25, "bounty": 6, "bounty_growth": 1.095},
+    1: {"start_gold": 550, "hp": 87, "hp_growth": 1.086, "armor": 0.00, "bounty": 6, "bounty_growth": 1.080},
+    2: {"start_gold": 650, "hp": 73, "hp_growth": 1.096, "armor": 0.25, "bounty": 6, "bounty_growth": 1.095},
 }
 
 
@@ -83,8 +83,9 @@ SCHEDULE = {
 }
 DICE_WAVES = (5, 10, 15, 20, 25)
 # 웨이브별 HP 보정. 주사위 웨이브는 적군 버프 +20%를 받아도 0.95 이하여야 하므로 기본 pressure 0.79 이하(D-007).
-# 5웨이브만 구성으로 못 낮춰서(아직 스웜 전) HP로 낮춘다. 시뮬레이션 커브 기준: tools/sim_curve.ts
-HP_ADJUST = {5: 0.85}
+# 구성으로 맞추기 어려운 웨이브만 HP로 보정한다. 시뮬레이션 커브(미로 없는 기준 빌드) 기준: tools/sim_curve.ts
+# 10: 주사위 웨이브 0.83 → 0.79 이하로. 19: 2스테이지(방어력 0.25 + 비행)에서 1.07 벽.
+HP_ADJUST = {10: 0.92, 19: 0.9}
 
 
 def spacing(n: int) -> float:

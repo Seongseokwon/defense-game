@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import stage1 from '../../docs/data/stage-1.json';
+import stage2 from '../../docs/data/stage-2.json';
 import type { StageData } from '../sim/stage.ts';
 import { parseMap, flowField, pathFrom } from '../sim/map.ts';
-import { STAGE1_MAP } from '../sim/maps.ts';
+import { STAGE_MAPS } from '../sim/maps.ts';
 import { createRun, step, startWave, TICK, type Run } from '../sim/run.ts';
 import { TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
@@ -20,6 +21,7 @@ const BTN = { ...FONT, color: '#1a1420', backgroundColor: '#cdd4dc', padding: { 
 export default class PlayScene extends Phaser.Scene {
   private run!: Run;
   private acc = 0;
+  private stageName = 'stage-1';
   private speed = 0;
   private preview!: Phaser.GameObjects.Text;
   private results!: Phaser.GameObjects.Container;
@@ -40,9 +42,10 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   init() {
-    // 개발용: ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 30웨이브 동시 66마리)
+    // 개발용: ?stage=2 스테이지 선택, ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 30웨이브 동시 66마리)
     const q = new URLSearchParams(location.search);
-    this.run = createRun(stage1 as StageData, parseMap(STAGE1_MAP));
+    this.stageName = q.get('stage') === '2' ? 'stage-2' : 'stage-1';
+    this.run = createRun((this.stageName === 'stage-2' ? stage2 : stage1) as StageData, parseMap(STAGE_MAPS[this.stageName]), Date.now() >>> 0);
     this.acc = 0;
     if (q.has('wave')) this.run.wave = Math.min(29, Math.max(0, Number(q.get('wave')) - 1));
     if (q.has('gold')) this.run.gold = Number(q.get('gold'));
@@ -176,7 +179,7 @@ export default class PlayScene extends Phaser.Scene {
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
-    this.hud.setText(`♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.min(r.wave + 1, 30)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps`);
+    this.hud.setText(`${this.stageName === 'stage-2' ? 'S2' : 'S1'}  ♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.min(r.wave + 1, 30)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps`);
     this.startBtn.setVisible(r.phase === 'build');
 
     // 다음 웨이브 구성 공개 (wave-economy rule 9). 빌드 중엔 이번에 올 웨이브, 웨이브 중엔 그다음.

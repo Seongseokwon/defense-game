@@ -1,14 +1,16 @@
 // 시뮬레이션 기반 커브: node --experimental-strip-types tools/sim_curve.ts [stage-1|stage-2] [data-dir]
 // 기준 빌드별 웨이브 pressure(= 1 / 첫 리크가 나는 HP 배율). 목표 밴드 0.6~0.95, 1 이상이면 벽.
+// 판정 기준은 '미로 없음'(D-026): 미로 없이 업그레이드로 30웨이브를 깰 수 있어야 한다. 미로는 더 쉽게 만드는 보너스.
 import { readFileSync } from 'node:fs';
 import { simPressure, MAZE_PLAN, COUNTER_PLAN, ARROW_PLAN } from '../src/sim/bot.ts';
-import { STAGE1_MAP } from '../src/sim/maps.ts';
+import { STAGE_MAPS } from '../src/sim/maps.ts';
 
 const name = process.argv[2] ?? 'stage-1';
 const dir = process.argv[3] ?? new URL('../docs/data/', import.meta.url).pathname;
 const stage = JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8'));
-const builds = { '미로(기준)': [MAZE_PLAN, false], '미로 없음 혼합': [COUNTER_PLAN, false], '화살탑만': [ARROW_PLAN, false] } as const;
-const curves = Object.entries(builds).map(([label, [plan, ad]]) => [label, simPressure(stage, STAGE1_MAP, plan, ad)] as const);
+const map = STAGE_MAPS[name];
+const builds = { '미로 없음(기준)': COUNTER_PLAN, '화살탑만': ARROW_PLAN, ...(map.maze === false ? {} : { '미로': MAZE_PLAN }) };
+const curves = Object.entries(builds).map(([label, plan]) => [label, simPressure(stage, map, plan)] as const);
 console.log(`${name}  wave  ` + curves.map(([l]) => l.padEnd(10)).join(''));
 for (let n = 0; n < 30; n++) console.log(`      ${String(n + 1).padStart(4)}  ` + curves.map(([, c]) => (c[n] === undefined ? '-' : c[n].toFixed(2) + (c[n] >= 1 ? '!' : c[n] < 0.6 ? '·' : ' ')).padEnd(10)).join(''));
 for (const [l, c] of curves) {

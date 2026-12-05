@@ -3,6 +3,7 @@
 
 export interface MapDef {
   rows: string[];
+  maze?: false; // false면 미로 불가 맵: 어떤 배치도 경로를 크게 늘리지 못해야 한다 (map.test.ts가 검사)
 }
 
 export interface Grid {
