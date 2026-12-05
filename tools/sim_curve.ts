@@ -19,3 +19,10 @@ for (const [l, c] of curves) {
   const wall = c.findIndex((p) => p >= 1);
   console.log(`${l}: ${c.length < 30 ? `${c.length}웨이브에서 런 종료` : '30웨이브 완주'}, 첫 벽 ${wall < 0 ? '없음' : 'w' + (wall + 1)}, 밴드 밖 ${c.filter((p) => p < 0.6 || p > 0.95).length}개`);
 }
+// 주사위 적군 버프 여유 (dice-wave rule 4b): 기준 빌드의 주사위 웨이브에 HP +20%를 걸어도 0.95 이하여야 한다.
+// pressure = 1/(첫 리크 HP 배율)이라 HP ×1.2는 pressure ×1.2와 같다
+{
+  const base = curves[0][1];
+  const worst = Math.max(...[4, 9, 14, 19, 24].map((n) => (base[n] ?? Infinity) * 1.2));
+  console.log(`주사위 웨이브 + 적 HP 20%: 최대 ${worst.toFixed(2)} ${worst <= 0.95 ? 'ok' : '— 0.95 초과, 주사위 버프 상한이나 그 웨이브 HP를 낮출 것'}`);
+}

@@ -4,9 +4,10 @@ import stage2 from '../../docs/data/stage-2.json';
 import type { StageData } from '../sim/stage.ts';
 import { parseMap, flowField, pathFrom } from '../sim/map.ts';
 import { STAGE_MAPS } from '../sim/maps.ts';
-import { createRun, step, startWave, canStart, pick, TICK, BUILD_TIME, START_COOLDOWN, type Run } from '../sim/run.ts';
+import { createRun, step, startWave, canStart, pick, resolveDice, useBomb, type Pending, TICK, BUILD_TIME, START_COOLDOWN, type Run } from '../sim/run.ts';
 import { MAZE_PLAN } from '../sim/bot.ts';
-import { effectText, STAT_KEYS, type Card } from '../sim/cards.ts';
+import { effectText, STAT_KEYS } from '../sim/cards.ts';
+import { BUFF_NAME, outcomeText } from '../sim/dice.ts';
 import { towerRange, TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
 const TILE = 32;
@@ -38,7 +39,7 @@ export default class PlayScene extends Phaser.Scene {
   private enemySprites = new Map<number, { body: Phaser.GameObjects.Image; bg: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Image }>();
   private hudAt = 0;
   private draftUI: Phaser.GameObjects.Container | null = null;
-  private draftFor: Card[] | null = null; // 지금 띄운 드래프트 (pending[0].cards와 같으면 다시 만들지 않는다)
+  private draftFor: Pending | null = null; // 지금 띄운 대기 항목 (pending[0]과 같으면 다시 만들지 않는다)
   private hud!: Phaser.GameObjects.Text;
   private msg!: Phaser.GameObjects.Text;
   private startBtn!: Phaser.GameObjects.Text;
@@ -55,7 +56,7 @@ export default class PlayScene extends Phaser.Scene {
     // 개발용: ?stage=2 스테이지 선택, ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 29·30웨이브 동시 130마리 — 29웨이브에서 5초 뒤 START)
     const q = new URLSearchParams(location.search);
     this.stageName = q.get('stage') === '2' ? 'stage-2' : 'stage-1';
-    this.run = createRun((this.stageName === 'stage-2' ? stage2 : stage1) as StageData, parseMap(STAGE_MAPS[this.stageName]), Date.now() >>> 0, { draft: !q.has('stress') }); // 스트레스 측정은 드래프트 없이
+    this.run = createRun((this.stageName === 'stage-2' ? stage2 : stage1) as StageData, parseMap(STAGE_MAPS[this.stageName]), Date.now() >>> 0, { draft: !q.has('stress'), dice: !q.has('stress') }); // 스트레스 측정은 드래프트·주사위 없이
     this.acc = 0;
     if (q.has('wave')) this.run.wave = Math.min(29, Math.max(0, Number(q.get('wave')) - 1));
     if (q.has('gold')) this.run.gold = Number(q.get('gold'));
@@ -104,6 +105,11 @@ export default class PlayScene extends Phaser.Scene {
     }
     this.hud = this.add.text(8, 8, '', FONT);
     this.preview = this.add.text(8, 30, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
+    // 이번 런의 적군 강화 합계 공개 (dice-wave rule 2, 5): 주사위 웨이브 5·10·15·20·25
+    if (this.run.dice) {
+      const sums = Object.entries(this.run.enemySums).map(([n, b]) => `${n} ${BUFF_NAME[b].split(' ')[0]}`).join(' · ');
+      this.add.text(8, 48, `주사위 적군 강화 합계: ${sums}  (나머지 합계는 내 쪽 보너스)`, { ...FONT, fontSize: '14px', color: '#ff8a7a' });
+    }
     this.msg = this.add.text(W / 2, 40, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
 
     // 하단: 건설 메뉴 (build-hud rule 1)
@@ -132,24 +138,37 @@ export default class PlayScene extends Phaser.Scene {
     kb.on('keydown-ESC', () => { this.building = null; this.selected = null; });
     kb.on('keydown-SPACE', () => startWave(this.run));
     kb.on('keydown-F', () => { this.speed = (this.speed + 1) % SPEEDS.length; });
+    kb.on('keydown-B', () => this.report(useBomb(this.run)));
     kb.on('keydown-U', () => this.selected && this.report(upgrade(this.run, this.selected.id)));
   }
 
   // 드래프트 패널 (card-draft rule 1, 7, 4b). 열려 있는 동안 시뮬레이션은 멈춰 있다(rule 8)
   private drawDraft() {
-    const p = this.run.pending[0];
-    const cards = p?.kind === 'draft' ? p.cards : null;
-    if (cards === this.draftFor) return;
+    const p = this.run.pending[0] ?? null;
+    if (p === this.draftFor) return;
     this.draftUI?.destroy();
     this.draftUI = null;
-    this.draftFor = cards;
-    if (!cards || !p) return;
+    this.draftFor = p;
+    if (!p) return;
     const W = this.scale.width, H = this.scale.height;
-    const items: Phaser.GameObjects.GameObject[] = [
-      this.add.rectangle(W / 2, H / 2, W, H, COLOR.outline, 0.55).setInteractive(), // 아래 클릭 막기
-      this.add.text(W / 2, H / 2 - 120, `웨이브 ${p.wave + 1} 클리어 — 카드 1장 선택`, { ...FONT, fontSize: '22px' }).setOrigin(0.5),
-    ];
-    cards.forEach((c, i) => {
+    const items: Phaser.GameObjects.GameObject[] = [this.add.rectangle(W / 2, H / 2, W, H, COLOR.outline, 0.55).setInteractive()]; // 아래 클릭 막기
+    const title = (t: string) => items.push(this.add.text(W / 2, H / 2 - 120, t, { ...FONT, fontSize: '22px' }).setOrigin(0.5));
+    if (p.kind === 'dice') { // dice-wave: 굴린 결과를 보여 주고 확인/보상 선택
+      title(`주사위 — 웨이브 ${p.wave + 1}`);
+      items.push(this.add.text(W / 2, H / 2 - 60, `[ ${p.dice[0]} ]  [ ${p.dice[1]} ]  =  ${p.dice[0] + p.dice[1]}`, { ...FONT, fontSize: '28px' }).setOrigin(0.5));
+      if (p.buff) {
+        items.push(this.add.text(W / 2, H / 2, `적군 강화: ${BUFF_NAME[p.buff]}`, { ...FONT, color: '#ff8a7a' }).setOrigin(0.5));
+        items.push(this.button(W / 2 - 90, H / 2 + 60, ` 골드 +${p.reward} `, () => resolveDice(this.run, 'gold')).setOrigin(0.5));
+        items.push(this.button(W / 2 + 90, H / 2 + 60, ' 카드 1장 ', () => resolveDice(this.run, 'card')).setOrigin(0.5));
+      } else {
+        items.push(this.add.text(W / 2, H / 2, p.outcome ? outcomeText(p.outcome) : '', { ...FONT, color: '#7ee07e' }).setOrigin(0.5));
+        items.push(this.button(W / 2, H / 2 + 60, ' 확인 ', () => resolveDice(this.run)).setOrigin(0.5));
+      }
+      this.draftUI = this.add.container(0, 0, items);
+      return;
+    }
+    title(`웨이브 ${p.wave + 1} — 카드 1장 선택`);
+    p.cards.forEach((c, i) => {
       const x = W / 2 + (i - 1) * 230;
       items.push(this.add.rectangle(x, H / 2, 210, 170, 0x2a2430).setStrokeStyle(2, 0xfff8e0));
       items.push(this.add.text(x, H / 2 - 66, c.options.length > 1 ? '택1' : '', { ...FONT, color: '#ffd24a' }).setOrigin(0.5));
@@ -255,7 +274,7 @@ export default class PlayScene extends Phaser.Scene {
 
     const s = this.selected;
     if (s) ov.lineStyle(2, COLOR.path, 0.9).strokeCircle(s.x * TILE, s.y * TILE, towerRange(r, s.kind) * TILE);
-    this.upBtn.setVisible(!!s).setText(s ? (s.tier >= MAX_TIER ? '최대 티어' : `U 업그레이드 ${upgradeCost(s)}`) : '');
+    this.upBtn.setVisible(!!s).setText(s ? (s.tier >= MAX_TIER ? '최대 티어' : r.freeUpgrades ? 'U 업그레이드 무료' : `U 업그레이드 ${upgradeCost(s)}`) : '');
     this.sellBtn.setVisible(!!s).setText(s ? `매각 +${sellValue(s)}` : '');
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
@@ -279,7 +298,7 @@ export default class PlayScene extends Phaser.Scene {
     // 다음에 부를 웨이브 구성 공개 (wave-economy rule 9)
     const w = r.stage.waves[r.wave];
     const cards = STAT_KEYS.filter((k) => r.mods[k]).map((k) => effectText({ key: k, value: r.mods[k] })).join(' · ');
-    this.preview.setText((w ? `다음 웨이브 ${r.wave + 1}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '') + (cards ? `   |  카드 ${cards}` : ''));
+    this.preview.setText((w ? `다음 웨이브 ${r.wave + 1}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '') + (cards ? `   |  카드 ${cards}` : '') + (r.bombs ? `   |  폭탄 ${r.bombs} (B)` : ''));
 
     this.drawDraft();
 

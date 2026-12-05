@@ -96,6 +96,7 @@ export function upgrade(run: Run, id: number): string | null {
   const t = run.towers.find((t) => t.id === id);
   if (!t) return '타워 없음';
   if (t.tier >= MAX_TIER) return '최대 티어';
+  if (run.freeUpgrades > 0) { run.freeUpgrades--; t.tier++; return null; } // 주사위 9: 무료 1티어 (매각 환불에는 안 넣는다)
   const cost = upgradeCost(t);
   if (run.gold < cost) return '골드 부족';
   run.gold -= cost;

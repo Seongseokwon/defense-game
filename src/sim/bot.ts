@@ -3,7 +3,7 @@
 // 가장 모자란 카운터 종류부터 업그레이드한다 — 비행이 30%인데 대공 DPS가 5%면 대공을 올린다.
 import type { StageData } from './stage.ts';
 import { parseMap, type MapDef } from './map.ts';
-import { createRun, step, startWave, pick, type Run } from './run.ts';
+import { createRun, step, startWave, pick, resolveDice, type Run } from './run.ts';
 import type { Card } from './cards.ts';
 import { place, upgrade, upgradeCost, TOWERS, MAX_TIER, type TowerKind } from './towers.ts';
 
@@ -29,6 +29,14 @@ export const prefer = (order: string[]): DraftPolicy => (cards) => {
   return best;
 };
 export const TOWER_PICK = prefer(['tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
+
+// 대기 중인 선택을 전부 처리: 주사위 적군 강화 보상은 골드, 드래프트는 정책대로
+function resolveAll(run: Run, draft: DraftPolicy | undefined) {
+  for (let p = run.pending[0]; p; p = run.pending[0]) {
+    if (p.kind === 'dice') resolveDice(run, 'gold');
+    else pick(run, ...draft!(p.cards));
+  }
+}
 
 export interface WaveLog { wave: number; leaked: number; lives: number; gold: number }
 
@@ -69,12 +77,12 @@ function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean) {
 }
 
 export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = false, draft?: DraftPolicy): { run: Run; log: WaveLog[] } {
-  const run = createRun(stage, parseMap(map), 1, { draft: !!draft });
+  const run = createRun(stage, parseMap(map), 1, { draft: !!draft, dice: !!draft }); // 드래프트 정책이 있으면 M2 전체 규칙(주사위 포함)
   const next = { i: 0 };
   const log: WaveLog[] = [];
   let leakedBefore = 0;
   while (run.phase !== 'won' && run.phase !== 'lost') {
-    while (run.pending.length) pick(run, ...draft!(run.pending[0].cards));
+    resolveAll(run, draft);
     spend(run, plan, next, adaptive);
     if (run.phase === 'build') startWave(run); // 봇은 겹쳐 부르지 않는다 — 커브는 웨이브를 하나씩 받는 경로로 검증 (D-027)
     step(run);
@@ -105,10 +113,10 @@ export function simPressure(stage: StageData, map: MapDef, plan: Plan, adaptive 
     const before = r.leaked;
     startWave(r);
     while (r.phase === 'wave') {
-      if (r.pending.length) { if (r !== run) r.pending = []; else pick(r, ...draft!(r.pending[0].cards)); } // 측정용 복제본은 이번 웨이브 카드를 받지 않는다
+      if (r.pending.length) { if (r !== run) r.pending = []; else resolveAll(r, draft); } // 측정용 복제본은 이번 웨이브 카드를 받지 않는다
       spend(r, plan, nx, adaptive); step(r);
     }
-    while (r.pending.length && r === run) pick(r, ...draft!(r.pending[0].cards));
+    if (r === run) resolveAll(r, draft);
     return r.leaked === before && r.phase !== 'lost';
   };
   while (run.phase === 'build') {

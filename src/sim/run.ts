@@ -4,6 +4,7 @@ import { type Grid, flowField, neighbors, cellCenter } from './map.ts';
 import { rngStep } from './rng.ts';
 import { type Tower, fireTowers } from './towers.ts';
 import { type Card, type Mods, emptyMods, drawCards, streamFor, apply, DRAFT_TAG } from './cards.ts';
+import { type Buff, type Outcome, DICE_WAVES, DICE_DRAFT_TAG, BUFF, BOMB, enemySums, roll, OUTCOMES, buffReward } from './dice.ts';
 
 export const TICK = 1 / 60;
 export const BUILD_TIME = 10; // 빌드 페이즈 최대 대기 (wave-economy rule 1)
@@ -39,7 +40,9 @@ export interface ActiveWave {
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
 
 // 플레이어 선택 대기. 하나라도 있으면 게임 클럭이 멈춘다 (card-draft rule 8). 같은 틱에 두 웨이브가 정리될 수 있어 큐다
-export type Pending = { kind: 'draft'; wave: number; cards: Card[] };
+export type Pending =
+  | { kind: 'draft'; wave: number; cards: Card[] }
+  | { kind: 'dice'; wave: number; dice: [number, number]; buff?: Buff; outcome?: Outcome; reward: number }; // buff면 reward 골드 또는 카드 중 선택
 
 export interface Run {
   stage: StageData;
@@ -63,15 +66,20 @@ export interface Run {
   pending: Pending[];
   mods: Mods; // 카드 누적 효과
   picks: number;
+  dice: boolean; // false면 주사위 없음 (커브 검증용)
+  enemySums: Record<number, Buff>; // 이번 런의 적군 강화 합계 (dice-wave rule 2, 런 시작 시 공개)
+  bombs: number; // 주사위 11
+  freeUpgrades: number; // 주사위 9
 }
 
-export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?: boolean } = {}): Run {
+export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?: boolean; dice?: boolean } = {}): Run {
   const blocked = new Set<number>();
   return {
     stage, grid, tick: 0, gold: stage.start_gold, lives: START_LIVES, wave: 0, phase: 'build',
     buildLeft: BUILD_TIME, active: [], enemies: [], blocked, towers: [],
     dist: flowField(grid, blocked), nextId: 1, leaked: 0, rng: seed,
     seed, draft: opts.draft ?? false, pending: [], mods: emptyMods(), picks: 0,
+    dice: opts.dice ?? false, enemySums: enemySums(seed), bombs: 0, freeUpgrades: 0,
   };
 }
 
@@ -93,9 +101,48 @@ export function canStart(run: Run): boolean {
 export function startWave(run: Run): boolean {
   if (!canStart(run)) return false;
   run.phase = 'wave';
-  run.active.push({ n: run.wave, time: 0, spawns: schedule(run.stage.waves[run.wave].groups), spawnIdx: 0 });
+  const groups = run.dice && DICE_WAVES.includes(run.wave) ? rollDice(run) : run.stage.waves[run.wave].groups;
+  run.active.push({ n: run.wave, time: 0, spawns: schedule(groups), spawnIdx: 0 });
   run.wave++;
   return true;
+}
+
+// 주사위 (dice-wave): 결과를 대기 큐에 넣고, 이번 웨이브에 적용할 그룹을 돌려준다. 즉시 효과(골드·폭탄·무료 업그레이드)는 여기서 준다
+function rollDice(run: Run): EnemyGroup[] {
+  const n = run.wave, dice = roll(run.seed, n), sum = dice[0] + dice[1], buff = run.enemySums[sum];
+  const o = buff ? undefined : OUTCOMES[sum];
+  run.pending.push({ kind: 'dice', wave: n, dice, buff, outcome: o, reward: buffReward(sum) });
+  let hp = 1, speed = 1, count = 1, bounty = 1;
+  if (buff === 'hp') hp += BUFF; else if (buff === 'speed') speed += BUFF; else if (buff === 'count') count += BUFF;
+  if (o?.kind === 'gold') run.gold += o.value;
+  if (o?.kind === 'enemySpeed') speed += o.value;
+  if (o?.kind === 'enemyHp') hp += o.value;
+  if (o?.kind === 'bounty') bounty += o.value;
+  if (o?.kind === 'bomb') run.bombs++;
+  if (o?.kind === 'upgrade') { if (run.towers.length) run.freeUpgrades++; else run.gold += 100; } // Edge cases: 타워 0기면 골드 100
+  if (o?.kind === 'draft') { run.gold += o.gold; run.pending.push({ kind: 'draft', wave: n, cards: drawCards(run.mods, streamFor(run.seed, n, DICE_DRAFT_TAG)) }); }
+  return run.stage.waves[n].groups.map((g) => {
+    const real = (g as EnemyGroup & { real?: { hp: number; armor: number } }).real ?? g;
+    return { ...g, count: Math.ceil(g.count * count - 1e-9), speed: g.speed * speed, bounty: Math.round(g.bounty * bounty), real: { hp: real.hp * hp, armor: real.armor } };
+  });
+}
+
+// 주사위 결과 확인. 적군 강화였으면 보상을 고른다: 'gold' 또는 'card' (rule 4)
+export function resolveDice(run: Run, choice: 'gold' | 'card' = 'gold'): string | null {
+  const p = run.pending[0];
+  if (!p || p.kind !== 'dice') return '주사위 대기 아님';
+  run.pending.shift();
+  if (p.buff && choice === 'gold') run.gold += p.reward;
+  if (p.buff && choice === 'card') run.pending.unshift({ kind: 'draft', wave: p.wave, cards: drawCards(run.mods, streamFor(run.seed, p.wave, DICE_DRAFT_TAG)) });
+  return null;
+}
+
+export function useBomb(run: Run): string | null {
+  if (run.bombs <= 0) return '폭탄 없음';
+  if (!run.enemies.length || run.pending.length) return '적 없음';
+  run.bombs--;
+  for (const e of run.enemies) e.hp -= e.hp * BOMB;
+  return null;
 }
 
 export function random(run: Run): number {
