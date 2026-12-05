@@ -100,17 +100,24 @@ export function flowField(g: Grid, blocked: Set<number>): Float64Array {
   return dist;
 }
 
+// 거리장에서 i 다음 칸 (거리 + 이동 비용이 가장 작은 이웃).
+export function nextStep(g: Grid, dist: Float64Array, i: number, blocked: Set<number>): number {
+  let best = -1, bestD = Infinity;
+  for (const [n, c] of neighbors(g, i, blocked)) {
+    if (dist[n] + c < bestD - 1e-9) { bestD = dist[n] + c; best = n; }
+  }
+  return best;
+}
+
+export const cellCenter = (g: Grid, i: number): [number, number] => [(i % g.w) + 0.5, Math.floor(i / g.w) + 0.5];
+
 // 거리장을 따라 from에서 목표까지 칸 인덱스 목록. 막혔으면 null.
 export function pathFrom(g: Grid, dist: Float64Array, from: number, blocked: Set<number>): number[] | null {
   if (!Number.isFinite(dist[from])) return null;
   const path = [from];
   let i = from;
   while (dist[i] > 0) {
-    let best = -1, bestD = Infinity;
-    for (const [n, c] of neighbors(g, i, blocked)) {
-      if (dist[n] + c < bestD - 1e-9) { bestD = dist[n] + c; best = n; }
-    }
-    i = best;
+    i = nextStep(g, dist, i, blocked);
     path.push(i);
   }
   return path;
