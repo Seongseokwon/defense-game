@@ -24,5 +24,5 @@ const plans: Record<string, Plan> = {
 };
 for (const [label, plan] of Object.entries(plans)) for (const adaptive of [false, true]) {
   const { run, log } = playBot(stage, STAGE_MAPS[name], plan, adaptive);
-  console.log(`${label} ${adaptive ? '적응' : '싼순'}: ${run.phase === 'won' ? '클리어 ♥' + run.lives : 'w' + (run.wave + 1) + ' 패배'}  ${log.filter((l) => l.leaked).map((l) => 'w' + l.wave + ':-' + l.leaked).join(' ')}`);
+  console.log(`${label} ${adaptive ? '적응' : '싼순'}: ${run.phase === 'won' ? '클리어 ♥' + run.lives : 'w' + run.wave + ' 패배'}  ${log.filter((l) => l.leaked).map((l) => 'w' + l.wave + ':-' + l.leaked).join(' ')}`);
 }

@@ -4,7 +4,7 @@ import stage1 from '../../docs/data/stage-1.json' with { type: 'json' };
 import type { StageData } from './stage.ts';
 import { parseMap } from './map.ts';
 import { STAGE1_MAP } from './maps.ts';
-import { createRun, step, startWave, TICK, BUILD_TIME, START_LIVES } from './run.ts';
+import { createRun, step, startWave, canStart, TICK, BUILD_TIME, START_LIVES, START_COOLDOWN } from './run.ts';
 
 const newRun = () => createRun(stage1 as StageData, parseMap(STAGE1_MAP));
 
@@ -56,4 +56,47 @@ test('라이프 0이면 패배, 아래로 내려가지 않음', () => {
   while (run.phase !== 'lost' && guard++ < 60 * 60 * 10) { if (run.phase === 'build') startWave(run); step(run); }
   assert.equal(run.phase, 'lost');
   assert.equal(run.lives, 0);
+});
+
+// 웨이브 중첩 (wave-economy rule 1b·1c, D-027)
+const ticks = (run: ReturnType<typeof newRun>, sec: number) => { for (let i = 0; i < Math.round(sec / TICK); i++) step(run); };
+
+test('중첩: START는 웨이브 시작 5초 뒤 다시 가능, 동시 진행은 최대 2개', () => {
+  const run = newRun();
+  assert.ok(startWave(run));
+  assert.equal(canStart(run), false);
+  ticks(run, START_COOLDOWN - 0.5);
+  assert.equal(startWave(run), false, '5초 전');
+  ticks(run, 0.6);
+  assert.ok(startWave(run), '5초 후');
+  assert.equal(run.active.length, 2);
+  ticks(run, START_COOLDOWN + 1);
+  assert.equal(canStart(run), false, '2개 진행 중');
+  assert.equal(run.wave, 2);
+});
+
+test('중첩: 웨이브별 정산 — 두 웨이브 보너스를 모두 받고, 둘 다 끝나야 빌드 페이즈', () => {
+  const run = newRun();
+  startWave(run);
+  ticks(run, START_COOLDOWN);
+  startWave(run);
+  let t = 0, sawOne = false;
+  while (run.phase === 'wave' && t++ < 60 * 120) { step(run); if (run.active.length === 1) sawOne = true; }
+  assert.ok(sawOne, '앞 웨이브가 먼저 정산된다');
+  assert.equal(run.phase, 'build');
+  assert.equal(run.gold, stage1.start_gold + stage1.waves[0].clear_bonus + stage1.waves[1].clear_bonus);
+  assert.equal(run.lives, START_LIVES - stage1.waves[0].groups[0].count - stage1.waves[1].groups[0].count);
+});
+
+test('중첩: 마지막 웨이브를 부른 뒤엔 START 없음, 남은 웨이브가 다 정리돼야 클리어', () => {
+  const run = newRun();
+  run.lives = Infinity;
+  run.wave = run.stage.waves.length - 2;
+  startWave(run);
+  ticks(run, START_COOLDOWN);
+  startWave(run);
+  assert.equal(canStart(run), false);
+  let t = 0;
+  while (run.phase === 'wave' && t++ < 60 * 300) { step(run); if (run.active.length) assert.notEqual(run.phase, 'won'); }
+  assert.equal(run.phase, 'won');
 });

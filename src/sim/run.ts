@@ -7,6 +7,8 @@ import { type Tower, fireTowers } from './towers.ts';
 export const TICK = 1 / 60;
 export const BUILD_TIME = 10; // 빌드 페이즈 최대 대기 (wave-economy rule 1)
 export const START_LIVES = 20;
+export const START_COOLDOWN = 5; // 웨이브 시작 후 START가 다시 나타나기까지 (wave-economy rule 1b, D-027)
+export const MAX_ACTIVE = 2; // 동시 진행 웨이브 상한 (D-027)
 const BOSS_LEAK = 5;
 
 export interface Enemy {
@@ -22,6 +24,15 @@ export interface Enemy {
   cell: number; // 지금 향하는 칸
   slowLeft: number; // 감속 남은 시간(초)
   prefY: number; // 선호하는 줄(타일 y). 적마다 다른 경로를 만든다
+  wave: number; // 소속 웨이브 (웨이브별 정산, rule 1c)
+}
+
+// 진행 중인 웨이브. 웨이브마다 스폰 시계가 따로 돈다
+export interface ActiveWave {
+  n: number;
+  time: number;
+  spawns: { t: number; g: EnemyGroup }[];
+  spawnIdx: number;
 }
 
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
@@ -32,12 +43,10 @@ export interface Run {
   tick: number;
   gold: number;
   lives: number;
-  wave: number; // 진행 중이거나 다음에 올 웨이브 (0부터)
-  phase: Phase;
+  wave: number; // 다음에 부를 웨이브 (0부터). 부른 웨이브 수와 같다
+  phase: Phase; // build = 진행 중 웨이브 0개, wave = 1개 이상
   buildLeft: number;
-  waveTime: number;
-  spawns: { t: number; g: EnemyGroup }[];
-  spawnIdx: number;
+  active: ActiveWave[];
   enemies: Enemy[];
   blocked: Set<number>;
   towers: Tower[];
@@ -51,7 +60,7 @@ export function createRun(stage: StageData, grid: Grid, seed = 1): Run {
   const blocked = new Set<number>();
   return {
     stage, grid, tick: 0, gold: stage.start_gold, lives: START_LIVES, wave: 0, phase: 'build',
-    buildLeft: BUILD_TIME, waveTime: 0, spawns: [], spawnIdx: 0, enemies: [], blocked, towers: [],
+    buildLeft: BUILD_TIME, active: [], enemies: [], blocked, towers: [],
     dist: flowField(grid, blocked), nextId: 1, leaked: 0, rng: seed,
   };
 }
@@ -64,12 +73,18 @@ function schedule(groups: EnemyGroup[]): { t: number; g: EnemyGroup }[] {
   return out;
 }
 
+// START를 누를 수 있는가: 빌드 페이즈, 또는 가장 최근 웨이브가 5초 지났고 진행 중 웨이브가 2개 미만
+export function canStart(run: Run): boolean {
+  if (run.wave >= run.stage.waves.length) return false;
+  if (run.phase === 'build') return true;
+  return run.phase === 'wave' && run.active.length < MAX_ACTIVE && run.active[run.active.length - 1].time >= START_COOLDOWN - 1e-9; // 1/60 누적 오차
+}
+
 export function startWave(run: Run): boolean {
-  if (run.phase !== 'build') return false;
+  if (!canStart(run)) return false;
   run.phase = 'wave';
-  run.waveTime = 0;
-  run.spawns = schedule(run.stage.waves[run.wave].groups);
-  run.spawnIdx = 0;
+  run.active.push({ n: run.wave, time: 0, spawns: schedule(run.stage.waves[run.wave].groups), spawnIdx: 0 });
+  run.wave++;
   return true;
 }
 
@@ -82,13 +97,13 @@ export function random(run: Run): number {
 const LANE_SPREAD = 2; // shortcut: 선호 줄 = 스폰 줄 ±2 (레인 5줄 가정). 레인 폭이 다른 맵이 생기면 맵 데이터로
 const ROW_PULL = 1.0; // 선호 줄 쪽으로 끌리는 세기. 0.82(대각선 추가 비용) 초과여야 실제로 줄을 옮긴다
 
-function spawn(run: Run, g: EnemyGroup) {
+function spawn(run: Run, g: EnemyGroup, wave: number) {
   const [x, y] = cellCenter(run.grid, run.grid.spawn);
   const prefY = y + (random(run) * 2 - 1) * LANE_SPREAD;
   const real = (g as EnemyGroup & { real?: { hp: number; armor: number } }).real ?? g;
   run.enemies.push({
     id: run.nextId++, type: g.type, hp: real.hp, maxHp: real.hp, armor: real.armor,
-    speed: g.speed, bounty: g.bounty, x, y, cell: run.grid.spawn, slowLeft: 0, prefY,
+    speed: g.speed, bounty: g.bounty, x, y, cell: run.grid.spawn, slowLeft: 0, prefY, wave,
   });
 }
 
@@ -139,8 +154,10 @@ export function step(run: Run) {
     if (run.buildLeft <= 0) startWave(run);
     return;
   }
-  run.waveTime += TICK;
-  while (run.spawnIdx < run.spawns.length && run.spawns[run.spawnIdx].t <= run.waveTime) spawn(run, run.spawns[run.spawnIdx++].g);
+  for (const a of run.active) {
+    a.time += TICK;
+    while (a.spawnIdx < a.spawns.length && a.spawns[a.spawnIdx].t <= a.time) spawn(run, a.spawns[a.spawnIdx++].g, a.n);
+  }
 
   run.enemies = run.enemies.filter((e) => {
     if (!moveEnemy(run, e)) return true;
@@ -154,9 +171,13 @@ export function step(run: Run) {
   for (const e of run.enemies) if (e.hp <= 0) run.gold += e.bounty;
   run.enemies = run.enemies.filter((e) => e.hp > 0);
 
-  if (run.spawnIdx === run.spawns.length && run.enemies.length === 0) {
-    run.gold += run.stage.waves[run.wave].clear_bonus;
-    run.wave++;
+  // 웨이브별 정산 (rule 1c): 다 나왔고 남은 적이 없으면 그 웨이브의 클리어 보너스
+  run.active = run.active.filter((a) => {
+    if (a.spawnIdx < a.spawns.length || run.enemies.some((e) => e.wave === a.n)) return true;
+    run.gold += run.stage.waves[a.n].clear_bonus;
+    return false;
+  });
+  if (run.active.length === 0) {
     if (run.wave >= run.stage.waves.length) run.phase = 'won';
     else { run.phase = 'build'; run.buildLeft = BUILD_TIME; }
   }

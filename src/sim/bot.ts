@@ -24,7 +24,7 @@ export interface WaveLog { wave: number; leaked: number; lives: number; gold: nu
 
 // 다음 웨이브의 (카운터 종류별 HP 비중 − 보유 DPS 비중)이 가장 큰 타워 종류
 function focus(run: Run): TowerKind {
-  const w = run.stage.waves[run.phase === 'build' ? run.wave : Math.min(run.wave + 1, run.stage.waves.length - 1)];
+  const w = run.stage.waves[Math.min(run.wave, run.stage.waves.length - 1)]; // 다음에 부를 웨이브
   const need: Partial<Record<TowerKind, number>> = {};
   let hpSum = 0;
   for (const g of w.groups) { const k = COUNTER[g.type] ?? 'arrow'; need[k] = (need[k] ?? 0) + g.hp * g.count; hpSum += g.hp * g.count; }
@@ -65,11 +65,10 @@ export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = fa
   let leakedBefore = 0;
   while (run.phase !== 'won' && run.phase !== 'lost') {
     spend(run, plan, next, adaptive);
-    if (run.phase === 'build') startWave(run);
-    const wave = run.wave;
+    if (run.phase === 'build') startWave(run); // 봇은 겹쳐 부르지 않는다 — 커브는 웨이브를 하나씩 받는 경로로 검증 (D-027)
     step(run);
-    if (run.wave !== wave || (run.phase as string) === 'lost') { // step()이 phase를 바꾸는 걸 TS가 모른다
-      log.push({ wave: wave + 1, leaked: run.leaked - leakedBefore, lives: run.lives, gold: run.gold });
+    if ((run.phase as string) !== 'wave') { // step()이 phase를 바꾸는 걸 TS가 모른다
+      log.push({ wave: run.wave, leaked: run.leaked - leakedBefore, lives: run.lives, gold: run.gold });
       leakedBefore = run.leaked;
     }
   }
@@ -92,9 +91,9 @@ export function simPressure(stage: StageData, map: MapDef, plan: Plan, adaptive 
   const next = { i: 0 };
   const out: number[] = [];
   const playWave = (r: Run, nx: { i: number }) => {
-    const wave = r.wave, before = r.leaked;
+    const before = r.leaked;
     startWave(r);
-    while (r.wave === wave && r.phase === 'wave') { spend(r, plan, nx, adaptive); step(r); }
+    while (r.phase === 'wave') { spend(r, plan, nx, adaptive); step(r); }
     return r.leaked === before && r.phase !== 'lost';
   };
   while (run.phase === 'build') {

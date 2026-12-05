@@ -4,7 +4,7 @@ import stage2 from '../../docs/data/stage-2.json';
 import type { StageData } from '../sim/stage.ts';
 import { parseMap, flowField, pathFrom } from '../sim/map.ts';
 import { STAGE_MAPS } from '../sim/maps.ts';
-import { createRun, step, startWave, TICK, type Run } from '../sim/run.ts';
+import { createRun, step, startWave, canStart, TICK, BUILD_TIME, START_COOLDOWN, type Run } from '../sim/run.ts';
 import { TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
 const TILE = 32;
@@ -33,6 +33,7 @@ export default class PlayScene extends Phaser.Scene {
   private hud!: Phaser.GameObjects.Text;
   private msg!: Phaser.GameObjects.Text;
   private startBtn!: Phaser.GameObjects.Text;
+  private badge!: Phaser.GameObjects.Text;
   private buildBtns: Phaser.GameObjects.Text[] = [];
   private upBtn!: Phaser.GameObjects.Text;
   private sellBtn!: Phaser.GameObjects.Text;
@@ -42,7 +43,7 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   init() {
-    // 개발용: ?stage=2 스테이지 선택, ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 30웨이브 동시 66마리)
+    // 개발용: ?stage=2 스테이지 선택, ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 29·30웨이브 동시 130마리 — 29웨이브에서 5초 뒤 START)
     const q = new URLSearchParams(location.search);
     this.stageName = q.get('stage') === '2' ? 'stage-2' : 'stage-1';
     this.run = createRun((this.stageName === 'stage-2' ? stage2 : stage1) as StageData, parseMap(STAGE_MAPS[this.stageName]), Date.now() >>> 0);
@@ -79,6 +80,7 @@ export default class PlayScene extends Phaser.Scene {
       this.buildBtns.push(b);
     });
     this.startBtn = this.button(W - 8, H - 8, ' START ', () => startWave(this.run)).setStyle({ fontSize: '22px', backgroundColor: '#ffd24a' }).setOrigin(1, 1);
+    this.badge = this.add.text(W - 110, H - 12, '', { ...FONT, fontSize: '20px' }).setOrigin(1, 1);
     this.upBtn = this.button(W - 8, 48, '', () => this.selected && this.report(upgrade(this.run, this.selected.id))).setOrigin(1, 0);
     this.sellBtn = this.button(W - 8, 80, '', () => {
       if (this.selected && !this.report(sell(this.run, this.selected.id))) this.selected = null;
@@ -179,17 +181,26 @@ export default class PlayScene extends Phaser.Scene {
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
-    this.hud.setText(`${this.stageName === 'stage-2' ? 'S2' : 'S1'}  ♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.min(r.wave + 1, 30)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps`);
-    this.startBtn.setVisible(r.phase === 'build');
+    this.hud.setText(`${this.stageName === 'stage-2' ? 'S2' : 'S1'}  ♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.max(1, r.wave)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps`);
+    // START = 다음 웨이브 부르기 (build-hud rule 3, D-027). 테두리 링: 빌드 중엔 남은 대기, 웨이브 중엔 재등장까지 5초
+    this.startBtn.setVisible(canStart(r));
+    this.badge.setText(r.active.length > 1 ? `×${r.active.length}` : '');
+    const newest = r.active[r.active.length - 1];
+    const fill = r.phase === 'build' ? r.buildLeft / BUILD_TIME : newest && r.active.length < 2 && r.wave < r.stage.waves.length ? Math.min(1, newest.time / START_COOLDOWN) : 0;
+    if (fill > 0) {
+      const b = this.startBtn.getBounds();
+      ov.lineStyle(3, 0xffd24a, 1).beginPath();
+      ov.arc(b.centerX, b.centerY, b.width / 2 + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fill);
+      ov.strokePath();
+    }
 
-    // 다음 웨이브 구성 공개 (wave-economy rule 9). 빌드 중엔 이번에 올 웨이브, 웨이브 중엔 그다음.
-    const n = r.phase === 'build' ? r.wave : r.wave + 1;
-    const w = r.stage.waves[n];
-    this.preview.setText(w ? `${r.phase === 'build' ? '이번' : '다음'} 웨이브 ${n + 1}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '');
+    // 다음에 부를 웨이브 구성 공개 (wave-economy rule 9)
+    const w = r.stage.waves[r.wave];
+    this.preview.setText(w ? `다음 웨이브 ${r.wave + 1}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '');
 
     const over = r.phase === 'won' || r.phase === 'lost';
     if (over && !this.results.visible) {
-      (this.results.getByName('title') as Phaser.GameObjects.Text).setText(r.phase === 'won' ? `30웨이브 클리어! ♥ ${r.lives}` : `패배 — 웨이브 ${r.wave + 1}`);
+      (this.results.getByName('title') as Phaser.GameObjects.Text).setText(r.phase === 'won' ? `30웨이브 클리어! ♥ ${r.lives}` : `패배 — 웨이브 ${r.wave}`);
       this.results.setVisible(true);
     }
   }
