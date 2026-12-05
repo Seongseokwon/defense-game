@@ -1,5 +1,5 @@
 // 타워 5종 (towers 문서 표, T1 기준). 설치·업그레이드·매각·사격. Phaser 의존 없음.
-import { TICK, type Run, type Enemy } from './run.ts';
+import { TICK, random, type Run, type Enemy } from './run.ts';
 import { flowField, cellCenter } from './map.ts';
 
 export type TowerKind = 'arrow' | 'pierce' | 'frost' | 'antiair' | 'cannon';
@@ -114,11 +114,17 @@ export function sell(run: Run, id: number): string | null {
   return null;
 }
 
-function damage(t: Tower, e: Enemy): number {
-  const d = TOWERS[t.kind];
-  const base = d.damage * TIER_MUL ** (t.tier - 1) * (isFlying(e) ? d.vsAir : d.vsGround);
-  return d.ignoreArmor ? base : base * (1 - e.armor);
+function damage(run: Run, t: Tower, e: Enemy): number {
+  const d = TOWERS[t.kind], m = run.mods;
+  const base = d.damage * TIER_MUL ** (t.tier - 1) * (isFlying(e) ? d.vsAir : d.vsGround) * (1 + m['tower.damage'] / 100);
+  const armor = d.ignoreArmor ? 0 : e.armor * (1 - m['tower.pierce'] / 100);
+  const crit = m['tower.crit'] > 0 && random(run) < m['tower.crit'] / 100 ? CRIT_MUL : 1;
+  return base * (1 - armor) * crit;
 }
+const CRIT_MUL = 2; // 치명타 배율 고정 (card-draft Numbers)
+
+// 카드 사거리 보정 포함 사거리 (타일)
+export const towerRange = (run: Run, kind: TowerKind) => TOWERS[kind].range + run.mods['tower.range'];
 
 // 즉시 명중 (그레이박스: 투사체 비행 시간 없음). 기본 타겟팅 first, 대공탑은 비행 우선.
 export function fireTowers(run: Run, remaining: (e: Enemy) => number) {
@@ -126,7 +132,8 @@ export function fireTowers(run: Run, remaining: (e: Enemy) => number) {
     t.cooldown -= TICK;
     if (t.cooldown > 0) continue;
     const d = TOWERS[t.kind];
-    const inRange = run.enemies.filter((e) => e.hp > 0 && (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= d.range * d.range);
+    const range = towerRange(run, t.kind);
+    const inRange = run.enemies.filter((e) => e.hp > 0 && (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= range * range);
     if (inRange.length === 0) { t.cooldown = 0; continue; }
     const pool = t.kind === 'antiair' && inRange.some(isFlying) ? inRange.filter(isFlying) : inRange;
     const target = pool.reduce((a, b) => (remaining(b) < remaining(a) ? b : a));
@@ -137,9 +144,9 @@ export function fireTowers(run: Run, remaining: (e: Enemy) => number) {
           .slice(0, d.splash)
       : [target];
     for (const e of hits) {
-      e.hp -= damage(t, e);
+      e.hp -= damage(run, t, e);
       if (d.slow) e.slowLeft = SLOW_TIME;
     }
-    t.cooldown += 1 / d.rate;
+    t.cooldown += 1 / (d.rate * (1 + run.mods['tower.rate'] / 100));
   }
 }

@@ -3,7 +3,8 @@
 // 가장 모자란 카운터 종류부터 업그레이드한다 — 비행이 30%인데 대공 DPS가 5%면 대공을 올린다.
 import type { StageData } from './stage.ts';
 import { parseMap, type MapDef } from './map.ts';
-import { createRun, step, startWave, type Run } from './run.ts';
+import { createRun, step, startWave, pick, type Run } from './run.ts';
+import type { Card } from './cards.ts';
 import { place, upgrade, upgradeCost, TOWERS, MAX_TIER, type TowerKind } from './towers.ts';
 
 export type Plan = [TowerKind, number, number][]; // [타워, x, y] 앵커(왼쪽 위) 타일 좌표
@@ -19,6 +20,15 @@ export const COUNTER_PLAN: Plan = [
 // 이전 3×4 섬 자리(x 21~24)에 화살탑 12기 — 체커의 화살탑만 커브와 비교용
 export const ARROW_PLAN: Plan = Array.from({ length: 12 }, (_, k) => ['arrow', 21 + (k % 4), 7 + Math.floor(k / 4)] as [TowerKind, number, number]);
 const COUNTER: Record<string, TowerKind> = { grunt: 'arrow', runner: 'arrow', boss: 'arrow', swarm: 'cannon', armored: 'pierce', flying: 'antiair' };
+
+// 드래프트 정책: 우선순위 목록에서 가장 앞선 효과를 고른다 → [카드, 옵션]
+export type DraftPolicy = (cards: Card[]) => [number, number];
+export const prefer = (order: string[]): DraftPolicy => (cards) => {
+  let best: [number, number] = [0, 0], rank = Infinity;
+  cards.forEach((c, i) => c.options.forEach((o, j) => { const r = order.indexOf(o.key); if (r >= 0 && r < rank) { rank = r; best = [i, j]; } }));
+  return best;
+};
+export const TOWER_PICK = prefer(['tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
 
 export interface WaveLog { wave: number; leaked: number; lives: number; gold: number }
 
@@ -58,12 +68,13 @@ function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean) {
   }
 }
 
-export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = false): { run: Run; log: WaveLog[] } {
-  const run = createRun(stage, parseMap(map));
+export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = false, draft?: DraftPolicy): { run: Run; log: WaveLog[] } {
+  const run = createRun(stage, parseMap(map), 1, { draft: !!draft });
   const next = { i: 0 };
   const log: WaveLog[] = [];
   let leakedBefore = 0;
   while (run.phase !== 'won' && run.phase !== 'lost') {
+    while (run.pending.length) pick(run, ...draft!(run.pending[0].cards));
     spend(run, plan, next, adaptive);
     if (run.phase === 'build') startWave(run); // 봇은 겹쳐 부르지 않는다 — 커브는 웨이브를 하나씩 받는 경로로 검증 (D-027)
     step(run);
@@ -86,14 +97,18 @@ export const MAZE_PLAN: Plan = [
 
 // 시뮬레이션 기반 pressure: 웨이브 n 직전 상태에서 적 HP를 m배로 올려 첫 리크가 나는 m*를 이분 탐색, pressure = 1/m*.
 // 커브 체커(킬존 상수 하나)가 표현 못 하는 미로·타겟팅·사거리 겹침을 그대로 포함한다.
-export function simPressure(stage: StageData, map: MapDef, plan: Plan, adaptive = false): number[] {
-  const run = createRun(stage, parseMap(map));
+export function simPressure(stage: StageData, map: MapDef, plan: Plan, adaptive = false, draft?: DraftPolicy): number[] {
+  const run = createRun(stage, parseMap(map), 1, { draft: !!draft });
   const next = { i: 0 };
   const out: number[] = [];
   const playWave = (r: Run, nx: { i: number }) => {
     const before = r.leaked;
     startWave(r);
-    while (r.phase === 'wave') { spend(r, plan, nx, adaptive); step(r); }
+    while (r.phase === 'wave') {
+      if (r.pending.length) { if (r !== run) r.pending = []; else pick(r, ...draft!(r.pending[0].cards)); } // 측정용 복제본은 이번 웨이브 카드를 받지 않는다
+      spend(r, plan, nx, adaptive); step(r);
+    }
+    while (r.pending.length && r === run) pick(r, ...draft!(r.pending[0].cards));
     return r.leaked === before && r.phase !== 'lost';
   };
   while (run.phase === 'build') {
