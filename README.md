@@ -49,7 +49,7 @@ node --experimental-strip-types tools/sim_curve.ts stage-2
 npm test                                                              # 미로 기준 빌드 30웨이브 완주 포함
 ```
 
-현재: 미로 없는 기준 빌드가 두 스테이지 모두 30웨이브 완주 — 밴드 밖 1스테이지 3개(15 주사위·22·29), 2스테이지 5개(최대 0.97). 1스테이지 미로 빌드는 더 쉽다. **화살탑만 빌드도 완주한다**(카운터 타워가 약함 — M3 과제, GDD Risks). 2스테이지는 미로 불가 맵(`?stage=2`).
+현재: 미로 없는 기준 빌드가 두 스테이지 모두 30웨이브 완주(밴드 밖 5 / 3개). 화살탑만 빌드는 22 / 19웨이브에서 진다(D-028). 타워별 실효 효율은 `node --experimental-strip-types tools/tower_eff.ts`. 2스테이지는 미로 불가 맵(`?stage=2`).
 
 > 외부 커브 체커(`~/.claude/skills/tower-defense/scripts/td_curve_check.py`)는 참고용이다. kill_zone 상수 하나라 미로 길이 변화를 표현 못 해서 웨이브별 모양이 시뮬레이션과 다르다(현재 0 error, 후반 저압 경고 1개).
 

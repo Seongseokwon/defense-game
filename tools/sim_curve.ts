@@ -9,8 +9,9 @@ const name = process.argv[2] ?? 'stage-1';
 const dir = process.argv[3] ?? new URL('../docs/data/', import.meta.url).pathname;
 const stage = JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8'));
 const map = STAGE_MAPS[name];
-const builds = { '미로 없음(기준)': COUNTER_PLAN, '화살탑만': ARROW_PLAN, ...(map.maze === false ? {} : { '미로': MAZE_PLAN }) };
-const curves = Object.entries(builds).map(([label, plan]) => [label, simPressure(stage, map, plan)] as const);
+// [계획, 적응형 업그레이드]. 기준 빌드는 적응형 — 다음 웨이브에 모자란 카운터부터 올린다
+const builds = { '미로 없음(기준)': [COUNTER_PLAN, true], '화살탑만': [ARROW_PLAN, false], ...(map.maze === false ? {} : { '미로': [MAZE_PLAN, true] }) } as const;
+const curves = Object.entries(builds).map(([label, [plan, ad]]) => [label, simPressure(stage, map, plan, ad)] as const);
 console.log(`${name}  wave  ` + curves.map(([l]) => l.padEnd(10)).join(''));
 for (let n = 0; n < 30; n++) console.log(`      ${String(n + 1).padStart(4)}  ` + curves.map(([, c]) => (c[n] === undefined ? '-' : c[n].toFixed(2) + (c[n] >= 1 ? '!' : c[n] < 0.6 ? '·' : ' ')).padEnd(10)).join(''));
 for (const [l, c] of curves) {

@@ -16,14 +16,18 @@ interface TowerDef {
   ignoreArmor?: boolean;
   slow?: boolean;
   splash?: number; // 최대 타격 수
+  splashRadius?: number; // 타일
 }
 
+// 지상 타워가 비행에게 주는 피해. 50%였을 때 화살탑만 빌드가 30웨이브를 깼다 — 25%로 대공탑을 비행 웨이브의 실제 답으로 만든다 (towers rule 6, D-028)
+const GROUND_VS_AIR = 0.25;
+
 export const TOWERS: Record<TowerKind, TowerDef> = {
-  arrow: { name: '화살탑', cost: 100, size: [1, 1], damage: 10, rate: 2.0, range: 4.0, vsAir: 0.5, vsGround: 1 },
-  pierce: { name: '철갑탄', cost: 115, size: [1, 1], damage: 40, rate: 0.5, range: 4.0, vsAir: 0.5, vsGround: 1, ignoreArmor: true },
-  frost: { name: '빙결탑', cost: 120, size: [1, 1], damage: 4, rate: 1.5, range: 2.5, vsAir: 0.5, vsGround: 1, slow: true },
+  arrow: { name: '화살탑', cost: 100, size: [1, 1], damage: 10, rate: 2.0, range: 4.0, vsAir: GROUND_VS_AIR, vsGround: 1 },
+  pierce: { name: '철갑탄', cost: 115, size: [1, 1], damage: 40, rate: 0.5, range: 4.0, vsAir: GROUND_VS_AIR, vsGround: 1, ignoreArmor: true },
+  frost: { name: '빙결탑', cost: 120, size: [1, 1], damage: 4, rate: 1.5, range: 2.5, vsAir: GROUND_VS_AIR, vsGround: 1, slow: true },
   antiair: { name: '대공탑', cost: 130, size: [1, 2], damage: 15, rate: 2.0, range: 5.0, vsAir: 1, vsGround: 0.5 },
-  cannon: { name: '대포탑', cost: 150, size: [2, 2], damage: 18, rate: 0.75, range: 3.5, vsAir: 0.5, vsGround: 1, splash: 4 },
+  cannon: { name: '대포탑', cost: 150, size: [2, 2], damage: 18, rate: 0.75, range: 3.5, vsAir: GROUND_VS_AIR, vsGround: 1, splash: 4, splashRadius: 1.5 }, // 반경 1.5: 적이 레인 폭으로 퍼져서(D-024) 1.0이면 여러 마리를 못 맞힌다
 };
 export const TOWER_KINDS = Object.keys(TOWERS) as TowerKind[];
 
@@ -32,7 +36,6 @@ const TIER_MUL = 5; // 티어마다 비용·DPS ×5 (rule 3)
 export const MAX_TIER = 3;
 const SELL_REFUND = 0.7;
 const SLOW_TIME = 1.0; // shortcut: 감속 지속시간은 문서에 없음, 1초 갱신형으로 둠. 빙결탑 튜닝 때 확정
-const SPLASH_RADIUS = 1.0; // shortcut: 대포 범위 반경은 문서에 없음, 1타일로 둠. 스웜 밀도 보고 확정
 
 export interface Tower {
   id: number;
@@ -129,7 +132,7 @@ export function fireTowers(run: Run, remaining: (e: Enemy) => number) {
     const target = pool.reduce((a, b) => (remaining(b) < remaining(a) ? b : a));
     const hits = d.splash
       ? run.enemies
-          .filter((e) => e.hp > 0 && (e.x - target.x) ** 2 + (e.y - target.y) ** 2 <= SPLASH_RADIUS ** 2)
+          .filter((e) => e.hp > 0 && (e.x - target.x) ** 2 + (e.y - target.y) ** 2 <= (d.splashRadius ?? 0) ** 2)
           .sort((a, b) => (a.x - target.x) ** 2 + (a.y - target.y) ** 2 - ((b.x - target.x) ** 2 + (b.y - target.y) ** 2))
           .slice(0, d.splash)
       : [target];

@@ -36,7 +36,7 @@ test('3티어 누적 3100골드(화살탑), 매각 70%', () => {
   assert.equal(run.blocked.size, 0);
 });
 
-test('피해: 방어력 감쇄, 철갑탄 방어 무시, 지상 타워→비행 50%', () => {
+test('피해: 방어력 감쇄, 철갑탄 방어 무시, 지상 타워→비행 25%', () => {
   const run = newRun();
   run.gold = 1e6;
   place(run, 'arrow', at(run, 10, 7));
@@ -55,7 +55,7 @@ test('피해: 방어력 감쇄, 철갑탄 방어 무시, 지상 타워→비행 
   assert.equal(hit(mk('grunt', 0), 0), 10);
   assert.equal(hit(mk('armored', 0.4), 0), 6);
   assert.equal(hit(mk('armored', 0.4), 1), 40);
-  assert.equal(hit(mk('flying', 0), 0), 5);
+  assert.equal(hit(mk('flying', 0), 0), 2.5);
 });
 
 test('화살탑 4기면 1웨이브를 리크 없이 막는다', () => {

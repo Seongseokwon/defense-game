@@ -1,5 +1,6 @@
 // M1 검증용 자동 플레이어. 고정 배치 계획 → 남는 골드는 업그레이드. 매 틱 골드가 되면 바로 쓴다.
-// 카운터 빌드는 다음 웨이브 미리보기(wave-economy rule 9)에서 HP 비중이 가장 큰 적의 카운터를 먼저 올린다.
+// 적응형(adaptive)은 다음 웨이브 미리보기(wave-economy rule 9)의 적 HP 비중과 보유 타워의 DPS 비중을 비교해
+// 가장 모자란 카운터 종류부터 업그레이드한다 — 비행이 30%인데 대공 DPS가 5%면 대공을 올린다.
 import type { StageData } from './stage.ts';
 import { parseMap, type MapDef } from './map.ts';
 import { createRun, step, startWave, type Run } from './run.ts';
@@ -9,10 +10,11 @@ export type Plan = [TowerKind, number, number][]; // [타워, x, y] 앵커(왼�
 
 // 1스테이지 맵(구역 y 7~9, x 3~26) 기준. 타워 12기(TOWER_CAP). 등장 순서대로 카운터를 준비한다 (러너 3 · 스웜 7 · 장갑 11 · 비행 16).
 // 카운터는 그 적이 나오기 직전에 산다 — 빙결(DPS 6)·대공을 일찍 사면 초반 화력이 빈다.
+// 구성: 화살 5 · 대포 1 · 철갑 2 · 빙결 1 · 대공 3 (비행이 후반 30~50%라 대공 3기)
 export const COUNTER_PLAN: Plan = [
   ['arrow', 22, 7], ['arrow', 23, 7], ['arrow', 22, 9], ['arrow', 23, 9], ['arrow', 24, 7],
   ['cannon', 18, 7], ['pierce', 21, 7], ['pierce', 21, 9], ['frost', 24, 8],
-  ['antiair', 20, 7], ['pierce', 24, 9], ['cannon', 16, 7],
+  ['antiair', 20, 7], ['antiair', 16, 7], ['antiair', 25, 7],
 ];
 // 이전 3×4 섬 자리(x 21~24)에 화살탑 12기 — 체커의 화살탑만 커브와 비교용
 export const ARROW_PLAN: Plan = Array.from({ length: 12 }, (_, k) => ['arrow', 21 + (k % 4), 7 + Math.floor(k / 4)] as [TowerKind, number, number]);
@@ -20,13 +22,22 @@ const COUNTER: Record<string, TowerKind> = { grunt: 'arrow', runner: 'arrow', bo
 
 export interface WaveLog { wave: number; leaked: number; lives: number; gold: number }
 
-// 다음에 올 웨이브에서 HP 합이 가장 큰 적 타입의 카운터
+// 다음 웨이브의 (카운터 종류별 HP 비중 − 보유 DPS 비중)이 가장 큰 타워 종류
 function focus(run: Run): TowerKind {
   const w = run.stage.waves[run.phase === 'build' ? run.wave : Math.min(run.wave + 1, run.stage.waves.length - 1)];
-  const hp: Record<string, number> = {};
-  for (const g of w.groups) hp[g.type] = (hp[g.type] ?? 0) + g.hp * g.count;
-  const top = Object.entries(hp).sort((a, b) => b[1] - a[1])[0][0];
-  return COUNTER[top] ?? 'arrow';
+  const need: Partial<Record<TowerKind, number>> = {};
+  let hpSum = 0;
+  for (const g of w.groups) { const k = COUNTER[g.type] ?? 'arrow'; need[k] = (need[k] ?? 0) + g.hp * g.count; hpSum += g.hp * g.count; }
+  const dps = (t: Run['towers'][number]) => TOWERS[t.kind].damage * TOWERS[t.kind].rate * 5 ** (t.tier - 1);
+  const have: Partial<Record<TowerKind, number>> = {};
+  let dpsSum = 0;
+  for (const t of run.towers) { have[t.kind] = (have[t.kind] ?? 0) + dps(t); dpsSum += dps(t); }
+  let best: TowerKind = 'arrow', gap = -Infinity;
+  for (const k of Object.keys(need) as TowerKind[]) {
+    const d = need[k]! / hpSum - (have[k] ?? 0) / (dpsSum || 1);
+    if (d > gap && run.towers.some((t) => t.kind === k)) { gap = d; best = k; }
+  }
+  return best;
 }
 
 function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean) {
@@ -65,15 +76,13 @@ export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = fa
   return { run, log };
 }
 
-// 미로 기준 빌드: 스폰 쪽부터 지그재그 벽(레인 5줄 중 4칸, 틈은 위·아래 번갈아). 타워 12기.
-// 벽 x=25(틈 y10) → x=23(틈 y6) → x=21(틈 y10) → x=19 일부. 카운터는 벽 재료로 섞는다.
-// 건설 순서는 COUNTER_PLAN과 같은 원칙(카운터는 등장 직전). 최종 형태:
-// 벽 x=23 y6~9 · x=21 y7~10(대공 1×2가 y9~10) · x=19 y6~9(대포 2×2가 x18~19 y6~7) · x=17 일부.
-// 첫 벽을 스폰(x=29)에서 6칸 떨어뜨린다 — 붙이면 사거리 절반이 스폰 너머로 낭비된다.
+// 미로 빌드: COUNTER_PLAN과 같은 구성(화살 5 · 대포 1 · 철갑 2 · 빙결 1 · 대공 3)을 지그재그 벽으로 세운다.
+// 벽 x=23 y6~9(틈 y10) · x=21 y7~10(틈 y6) · x=19 y6~9(대포 2×2가 x18~19 y6~7) · x=16 y7~10(대공 1×2 두 개 — 대포가 x18 위쪽을 막으므로 통로를 2칸으로).
+// 첫 벽을 스폰(x=29)에서 6칸 떨어뜨린다 — 붙이면 사거리 절반이 스폰 너머로 낭비된다. 건설 순서는 COUNTER_PLAN과 같은 원칙.
 export const MAZE_PLAN: Plan = [
   ['arrow', 23, 6], ['arrow', 23, 7], ['arrow', 23, 8], ['arrow', 23, 9], ['arrow', 21, 7],
-  ['cannon', 18, 6], ['pierce', 19, 8], ['pierce', 19, 9], ['frost', 21, 8],
-  ['antiair', 21, 9], ['pierce', 17, 9], ['arrow', 17, 10],
+  ['cannon', 18, 6], ['pierce', 19, 8], ['pierce', 19, 9], ['frost', 21, 10],
+  ['antiair', 21, 8], ['antiair', 16, 7], ['antiair', 16, 9],
 ];
 
 // 시뮬레이션 기반 pressure: 웨이브 n 직전 상태에서 적 HP를 m배로 올려 첫 리크가 나는 m*를 이분 탐색, pressure = 1/m*.
