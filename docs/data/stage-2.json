@@ -46,9 +46,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 66.0,
+          "count": 8,
+          "speed": 2.0,
+          "spacing": 0.869,
+          "bounty": 7,
+          "armor": 0.25,
+          "real": {
+            "hp": 66,
+            "armor": 0.25
+          }
+        },
+        {
           "type": "runner",
           "hp": 53.0,
-          "count": 12,
+          "count": 4,
           "speed": 3.2,
           "spacing": 0.869,
           "bounty": 7,
@@ -131,9 +144,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 108.0,
+          "count": 14,
+          "speed": 2.0,
+          "spacing": 0.807,
+          "bounty": 10,
+          "armor": 0.25,
+          "real": {
+            "hp": 108,
+            "armor": 0.25
+          }
+        },
+        {
           "type": "swarm",
           "hp": 54.0,
-          "count": 20,
+          "count": 6,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 10,
@@ -242,9 +268,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 177.0,
+          "count": 20,
+          "speed": 2.0,
+          "spacing": 0.745,
+          "bounty": 14,
+          "armor": 0.25,
+          "real": {
+            "hp": 177,
+            "armor": 0.25
+          }
+        },
+        {
           "type": "armored",
           "hp": 243.8,
-          "count": 28,
+          "count": 8,
           "speed": 1.6,
           "spacing": 0.745,
           "bounty": 14,
@@ -397,9 +436,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 325.0,
+          "count": 27,
+          "speed": 2.0,
+          "spacing": 0.667,
+          "bounty": 23,
+          "armor": 0.25,
+          "real": {
+            "hp": 325,
+            "armor": 0.25
+          }
+        },
+        {
           "type": "flying",
           "hp": 281.8,
-          "count": 38,
+          "count": 11,
           "speed": 2.4,
           "spacing": 0.667,
           "bounty": 23,

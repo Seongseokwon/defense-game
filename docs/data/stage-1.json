@@ -46,9 +46,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 67.0,
+          "count": 8,
+          "speed": 2.0,
+          "spacing": 0.869,
+          "bounty": 6,
+          "armor": 0.0,
+          "real": {
+            "hp": 67,
+            "armor": 0.0
+          }
+        },
+        {
           "type": "runner",
           "hp": 54.0,
-          "count": 12,
+          "count": 4,
           "speed": 3.2,
           "spacing": 0.869,
           "bounty": 6,
@@ -131,9 +144,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 111.0,
+          "count": 14,
+          "speed": 2.0,
+          "spacing": 0.807,
+          "bounty": 9,
+          "armor": 0.0,
+          "real": {
+            "hp": 111,
+            "armor": 0.0
+          }
+        },
+        {
           "type": "swarm",
           "hp": 56.0,
-          "count": 20,
+          "count": 6,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 9,
@@ -242,9 +268,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 184.0,
+          "count": 20,
+          "speed": 2.0,
+          "spacing": 0.745,
+          "bounty": 12,
+          "armor": 0.0,
+          "real": {
+            "hp": 184,
+            "armor": 0.0
+          }
+        },
+        {
           "type": "armored",
           "hp": 254.1,
-          "count": 28,
+          "count": 8,
           "speed": 1.6,
           "spacing": 0.745,
           "bounty": 12,
@@ -397,9 +436,22 @@
     {
       "groups": [
         {
+          "type": "grunt",
+          "hp": 347.0,
+          "count": 27,
+          "speed": 2.0,
+          "spacing": 0.667,
+          "bounty": 19,
+          "armor": 0.0,
+          "real": {
+            "hp": 347,
+            "armor": 0.0
+          }
+        },
+        {
           "type": "flying",
           "hp": 300.8,
-          "count": 38,
+          "count": 11,
           "speed": 2.4,
           "spacing": 0.667,
           "bounty": 19,

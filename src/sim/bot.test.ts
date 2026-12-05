@@ -5,8 +5,9 @@ import type { StageData } from './stage.ts';
 import { STAGE1_MAP } from './maps.ts';
 import { playBot, ARROW_PLAN } from './bot.ts';
 
-// 커브 체커와 같은 방향인지 (GDD M1 done): 화살탑만 빌드는 장갑 첫 등장(11웨이브)에서 처음 샌다 (D-016 "화살탑만 11웨이브 벽").
-test('화살탑만: 10웨이브까지 리크 0, 11웨이브에서 첫 리크', () => {
-  const { log } = playBot(stage1 as StageData, STAGE1_MAP, ARROW_PLAN);
-  assert.equal(log.find((l) => l.leaked > 0)?.wave, 11);
+// 커브 체커와 같은 방향인지 (GDD M1 done): 화살탑만 빌드는 체커의 첫 WALL(1스테이지 21웨이브, D-022 이후)에서 무너진다.
+test('화살탑만: 체커 첫 벽(21웨이브)에서 패배', () => {
+  const { run } = playBot(stage1 as StageData, STAGE1_MAP, ARROW_PLAN);
+  assert.equal(run.phase, 'lost');
+  assert.equal(run.wave + 1, 21);
 });
