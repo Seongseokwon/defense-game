@@ -43,7 +43,7 @@ python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-
 python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-2.json
 ```
 
-현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.53~0.92, 2스테이지 0.59~0.87 (목표 밴드 0.6~0.95, 단독 첫 등장 웨이브만 살짝 아래). 화살탑만 쓰면 두 스테이지 모두 11웨이브에서 벽 — `python tools/gen_waves.py --arrow-only <dir>`
+현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.53~0.92, 2스테이지 0.59~0.87 (목표 밴드 0.6~0.95. 밴드 아래: 1스테이지 7·16웨이브(첫 등장)와 10·15·20웨이브(주사위 웨이브, 일부러 가볍게), 2스테이지 18웨이브). 화살탑만 쓰면 두 스테이지 모두 11웨이브에서 벽 — `python tools/gen_waves.py --arrow-only <dir>`
 
 > 체커는 Claude Code 스킬 폴더에 있고 이 레포에 없다. 다른 사람이 클론하면 위 명령은 동작하지 않는다 — 협업자가 생기면 `tools/`로 복사해야 한다.
 
