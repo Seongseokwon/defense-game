@@ -35,7 +35,7 @@
 | [docs/data/stage-1.json](docs/data/stage-1.json) · [stage-2.json](docs/data/stage-2.json) | 밸런스 수치의 단일 소스 (`tools/gen_waves.py`가 생성) |
 
 다음 단계는 **M1 그레이박스**: 도형만으로 30웨이브를 끝까지 플레이할 수 있게 만들고,
-동시 적 66마리의 모바일 브라우저 성능을 실측한다.
+동시 적 130마리(웨이브 2개 동시 진행, D-027)의 모바일 브라우저 성능을 실측한다.
 
 ## 밸런스 검증
 

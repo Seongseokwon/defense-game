@@ -781,40 +781,40 @@
       "groups": [
         {
           "type": "grunt",
-          "hp": 528.0,
+          "hp": 475.0,
           "count": 22,
           "speed": 2.0,
           "spacing": 0.528,
           "bounty": 38,
           "armor": 0.0,
           "real": {
-            "hp": 528,
+            "hp": 475,
             "armor": 0.0
           }
         },
         {
           "type": "swarm",
-          "hp": 264.0,
+          "hp": 238.0,
           "count": 17,
           "speed": 2.4,
           "spacing": 0.45,
           "bounty": 38,
           "armor": 0.0,
           "real": {
-            "hp": 264,
+            "hp": 238,
             "armor": 0.0
           }
         },
         {
           "type": "flying",
-          "hp": 457.8,
+          "hp": 411.8,
           "count": 17,
           "speed": 2.4,
           "spacing": 0.528,
           "bounty": 38,
           "armor": 0.0,
           "real": {
-            "hp": 528,
+            "hp": 475,
             "armor": 0.0
           }
         }
