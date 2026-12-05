@@ -19,8 +19,13 @@
 | [docs/features/wave-economy/design.md](docs/features/wave-economy/design.md) | 30웨이브 HP/골드 커브, 라이프, 리크, 배속 |
 | [docs/features/card-draft/design.md](docs/features/card-draft/design.md) | 카드 드래프트 — 대상별 가산 스택 + 상한 + 조합 스페셜 + 도감 |
 | [docs/features/dice-wave/design.md](docs/features/dice-wave/design.md) | 주사위 웨이브 — 양방향(적군 강화 포함) 유계 테이블 |
-| [docs/features/summon-units/design.md](docs/features/summon-units/design.md) | 소환 유닛 — 주인공 + 상점 3기, 영구 강화, 편성 코스트 상한 |
-| [docs/features/stages/design.md](docs/features/stages/design.md) | 스테이지 래더 — 스테이지별 적 수치와 코스트 상한 |
+| [docs/features/summon-units/design.md](docs/features/summon-units/design.md) | 소환 유닛 — 주인공 + 상점 3기, 영구 강화, 골드 소환·부활, 편성 3기 |
+| [docs/features/towers/design.md](docs/features/towers/design.md) | 타워 5종 — 건설 구역, 땅 크기, 적 우회, 3티어 |
+| [docs/features/stages/design.md](docs/features/stages/design.md) | 스테이지 래더 — 스테이지별 시작 골드와 적 수치 |
+| [docs/features/shop/design.md](docs/features/shop/design.md) | 상점 — 재화 3종(골드·소환석·훈장), 훈장 환전 |
+| [docs/features/quests/design.md](docs/features/quests/design.md) | 퀘스트 — 일간 3 / 주간 5, 훈장 보상 |
+| [docs/features/leaderboards/design.md](docs/features/leaderboards/design.md) | 랭킹 보드 — 주간 2종, 티어 보상 |
+| [docs/features/endless-mode/design.md](docs/features/endless-mode/design.md) | 무제한 모드 — 바운티 1.095, 이론적 벽 59웨이브 |
 | [docs/data/stage-1.json](docs/data/stage-1.json) · [stage-2.json](docs/data/stage-2.json) | 밸런스 수치의 단일 소스 (`tools/gen_waves.py`가 생성) |
 
 다음 단계는 **M1 그레이박스**: 도형만으로 30웨이브를 끝까지 플레이할 수 있게 만들고,
@@ -37,7 +42,7 @@ python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-
 python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-2.json
 ```
 
-현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.62~0.93, 2스테이지 0.71~0.92 (목표 밴드 0.6~0.95)
+현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.62~0.93, 2스테이지 0.69~0.87 (목표 밴드 0.6~0.95)
 
 > 체커는 Claude Code 스킬 폴더에 있고 이 레포에 없다. 다른 사람이 클론하면 위 명령은 동작하지 않는다 — 협업자가 생기면 `tools/`로 복사해야 한다.
 
