@@ -5,6 +5,7 @@ import type { StageData } from '../sim/stage.ts';
 import { parseMap, flowField, pathFrom } from '../sim/map.ts';
 import { STAGE_MAPS } from '../sim/maps.ts';
 import { createRun, step, startWave, canStart, TICK, BUILD_TIME, START_COOLDOWN, type Run } from '../sim/run.ts';
+import { MAZE_PLAN } from '../sim/bot.ts';
 import { TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
 const TILE = 32;
@@ -22,6 +23,7 @@ export default class PlayScene extends Phaser.Scene {
   private run!: Run;
   private acc = 0;
   private stageName = 'stage-1';
+  private stress: { peak: number; minFps: number; t: number } | null = null; // ?stress: M4 성능 측정
   private speed = 0;
   private preview!: Phaser.GameObjects.Text;
   private results!: Phaser.GameObjects.Container;
@@ -50,6 +52,15 @@ export default class PlayScene extends Phaser.Scene {
     this.acc = 0;
     if (q.has('wave')) this.run.wave = Math.min(29, Math.max(0, Number(q.get('wave')) - 1));
     if (q.has('gold')) this.run.gold = Number(q.get('gold'));
+    // ?stress: 미로 1티어 + 29·30웨이브 자동 중첩 + 3x. 1스테이지 최악 동시 적 수(시뮬레이션 94마리)를 재현한다
+    this.stress = null;
+    if (q.has('stress')) {
+      this.run.gold = 99999; this.run.lives = Infinity; this.run.wave = 28;
+      for (const [k, x, y] of MAZE_PLAN) place(this.run, k, y * this.run.grid.w + x);
+      startWave(this.run);
+      this.speed = SPEEDS.indexOf(3);
+      this.stress = { peak: 0, minFps: Infinity, t: 0 };
+    }
     this.building = null;
     this.selected = null;
     this.buildBtns = []; // 씬 인스턴스는 재시작에도 재사용된다
@@ -138,6 +149,13 @@ export default class PlayScene extends Phaser.Scene {
     // 배속은 게임 클럭 배수: 누산기에 더 많이 넣을 뿐 틱 길이는 그대로다.
     this.acc = Math.min(this.acc + (delta / 1000) * SPEEDS[this.speed], 0.25 * SPEEDS[this.speed]);
     while (this.acc >= TICK) { step(this.run); this.acc -= TICK; }
+    const s = this.stress;
+    if (s) {
+      if (canStart(this.run)) startWave(this.run);
+      s.peak = Math.max(s.peak, this.run.enemies.length);
+      s.t += delta / 1000;
+      if (s.t > 2 && this.run.enemies.length > 40) s.minFps = Math.min(s.minFps, this.game.loop.actualFps); // 로딩 직후·한산할 때는 제외
+    }
     if (this.selected && !this.run.towers.includes(this.selected)) this.selected = null;
     this.draw();
   }
@@ -181,7 +199,7 @@ export default class PlayScene extends Phaser.Scene {
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
-    this.hud.setText(`${this.stageName === 'stage-2' ? 'S2' : 'S1'}  ♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.max(1, r.wave)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps`);
+    this.hud.setText(`${this.stageName === 'stage-2' ? 'S2' : 'S1'}  ♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.max(1, r.wave)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps` + (this.stress ? `  적 최대 ${this.stress.peak}  최저 ${Number.isFinite(this.stress.minFps) ? Math.round(this.stress.minFps) : '-'}fps` : ''));
     // START = 다음 웨이브 부르기 (build-hud rule 3, D-027). 테두리 링: 빌드 중엔 남은 대기, 웨이브 중엔 재등장까지 5초
     this.startBtn.setVisible(canStart(r));
     this.badge.setText(r.active.length > 1 ? `×${r.active.length}` : '');
