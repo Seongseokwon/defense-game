@@ -45,7 +45,7 @@ function walkable(g: Grid, i: number, blocked: Set<number>): boolean {
 }
 
 // 8방향 이웃. 대각선은 양옆 직교 칸이 둘 다 열려 있어야 한다(타워 사이 틈으로 새지 않게).
-function* neighbors(g: Grid, i: number, blocked: Set<number>): Generator<[number, number]> {
+export function* neighbors(g: Grid, i: number, blocked: Set<number>): Generator<[number, number]> {
   const x = i % g.w, y = (i - x) / g.w;
   for (const [dx, dy] of DIRS) {
     const nx = x + dx, ny = y + dy;

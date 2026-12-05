@@ -1,6 +1,7 @@
 // 런 상태와 고정 틱 시뮬레이션. Phaser 의존 없음 (D-004). 좌표 단위는 타일.
 import type { StageData, EnemyGroup } from './stage.ts';
-import { type Grid, flowField, nextStep, cellCenter } from './map.ts';
+import { type Grid, flowField, neighbors, cellCenter } from './map.ts';
+import { rngStep } from './rng.ts';
 import { type Tower, fireTowers } from './towers.ts';
 
 export const TICK = 1 / 60;
@@ -20,6 +21,7 @@ export interface Enemy {
   y: number;
   cell: number; // 지금 향하는 칸
   slowLeft: number; // 감속 남은 시간(초)
+  prefY: number; // 선호하는 줄(타일 y). 적마다 다른 경로를 만든다
 }
 
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
@@ -42,14 +44,15 @@ export interface Run {
   dist: Float64Array;
   nextId: number;
   leaked: number; // 이번 런 누적 리크 마리 수
+  rng: number; // 시드 RNG 상태 (D-004: 모든 난수는 여기서)
 }
 
-export function createRun(stage: StageData, grid: Grid): Run {
+export function createRun(stage: StageData, grid: Grid, seed = 1): Run {
   const blocked = new Set<number>();
   return {
     stage, grid, tick: 0, gold: stage.start_gold, lives: START_LIVES, wave: 0, phase: 'build',
     buildLeft: BUILD_TIME, waveTime: 0, spawns: [], spawnIdx: 0, enemies: [], blocked, towers: [],
-    dist: flowField(grid, blocked), nextId: 1, leaked: 0,
+    dist: flowField(grid, blocked), nextId: 1, leaked: 0, rng: seed,
   };
 }
 
@@ -70,13 +73,35 @@ export function startWave(run: Run): boolean {
   return true;
 }
 
+export function random(run: Run): number {
+  const [s, r] = rngStep(run.rng);
+  run.rng = s;
+  return r;
+}
+
+const LANE_SPREAD = 2; // shortcut: 선호 줄 = 스폰 줄 ±2 (레인 5줄 가정). 레인 폭이 다른 맵이 생기면 맵 데이터로
+const ROW_PULL = 1.0; // 선호 줄 쪽으로 끌리는 세기. 0.82(대각선 추가 비용) 초과여야 실제로 줄을 옮긴다
+
 function spawn(run: Run, g: EnemyGroup) {
   const [x, y] = cellCenter(run.grid, run.grid.spawn);
+  const prefY = y + (random(run) * 2 - 1) * LANE_SPREAD;
   const real = (g as EnemyGroup & { real?: { hp: number; armor: number } }).real ?? g;
   run.enemies.push({
     id: run.nextId++, type: g.type, hp: real.hp, maxHp: real.hp, armor: real.armor,
-    speed: g.speed, bounty: g.bounty, x, y, cell: run.grid.spawn, slowLeft: 0,
+    speed: g.speed, bounty: g.bounty, x, y, cell: run.grid.spawn, slowLeft: 0, prefY,
   });
+}
+
+// 다음 칸: 목표까지 거리가 줄어드는 이웃 중 (거리 + 이동비용 + 선호 줄과의 차이)가 가장 작은 칸.
+// 거리가 엄격히 줄어드는 칸만 고르므로 반드시 목표에 닿는다. 넓은 길에선 적마다 다른 줄로 퍼지고, 좁은 통로에선 모인다.
+export function enemyStep(run: Run, e: Enemy, from: number): number {
+  let best = -1, bestS = Infinity;
+  for (const [n, c] of neighbors(run.grid, from, run.blocked)) {
+    if (run.dist[n] >= run.dist[from] - 1e-9) continue;
+    const s = run.dist[n] + c + ROW_PULL * Math.abs(Math.floor(n / run.grid.w) + 0.5 - e.prefY);
+    if (s < bestS) { bestS = s; best = n; }
+  }
+  return best;
 }
 
 // 이동: 남은 이동거리를 다음 칸으로 이어 쓴다 (wave-economy Edge cases: 빠른 적이 코너에서 멈추지 않게).
@@ -94,7 +119,7 @@ function moveEnemy(run: Run, e: Enemy): boolean {
     }
     e.x = tx; e.y = ty; move -= d;
     if (run.dist[e.cell] === 0) return true;
-    e.cell = nextStep(run.grid, run.dist, e.cell, run.blocked);
+    e.cell = enemyStep(run, e, e.cell);
   }
   return false;
 }

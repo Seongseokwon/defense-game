@@ -11,7 +11,7 @@
 
 ## 현재 상태
 
-**M1 그레이박스 플레이 가능** (도형만). `npm install && npm run dev` → http://localhost:5173 · 조작: 1~5 타워 선택, 클릭 설치, 타워 클릭 후 U 업그레이드, Space START, F 배속(개발용), `?wave=30&gold=99999`로 후반 테스트. `npm test`로 시뮬레이션 코어·맵 킬존 검사. M1 검증 결과는 [docs/playtests/m1-bot.md](docs/playtests/m1-bot.md).
+**M1 그레이박스 플레이 가능** (도형만). `npm install && npm run dev` → http://localhost:5173 · 조작: 1~5 타워 선택, 클릭 설치, 타워 클릭 후 U 업그레이드, Space START, F 배속(개발용), `?wave=30&gold=99999`로 후반 테스트. `npm test`로 시뮬레이션 코어·경로 차단·커브 완주 검사. M1 검증 결과는 [docs/playtests/m1-bot.md](docs/playtests/m1-bot.md).
 
 | | |
 |---|---|
@@ -39,18 +39,19 @@
 
 ## 밸런스 검증
 
-`docs/data/stage-N.json`은 `tools/gen_waves.py`가 공식에서 생성하고, [Claude Code tower-defense 스킬](https://docs.claude.com/en/docs/claude-code/skills)의 커브 체커로 검증한다.
-웨이브 HP·수입·스폰 간격은 **한 묶음**이다 — 하나만 바꾸면 중반이 늘어지거나 후반이 벽이 된다. 건드렸으면 **반드시 체커를 다시 돌릴 것.**
+수치의 원본은 `tools/gen_waves.py`이고 `docs/data/stage-N.json`을 생성한다. **판정은 시뮬레이션 커브**다(D-025): 기준 빌드(미로 / 미로 없는 혼합 / 화살탑만)로 실제 시뮬레이션 코어를 돌려, 웨이브마다 첫 리크가 나는 HP 배율의 역수를 pressure로 낸다. 목표 밴드 0.6~0.95, 주사위 웨이브(5·10·15·20·25)는 0.79 이하(+20% 버프 여유).
+웨이브 HP·수입·스폰 간격은 **한 묶음**이다 — 건드렸으면 **반드시 다시 돌릴 것.**
 
 ```bash
-python tools/gen_waves.py                                              # 수치를 바꿨을 때만
-python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-1.json
-python ~/.claude/skills/tower-defense/scripts/td_curve_check.py docs/data/stage-2.json
+python3 tools/gen_waves.py                                            # 수치를 바꿨을 때만
+node --experimental-strip-types tools/sim_curve.ts stage-1           # 시뮬레이션 커브 (판정)
+node --experimental-strip-types tools/sim_curve.ts stage-2
+npm test                                                              # 미로 기준 빌드 30웨이브 완주 포함
 ```
 
-현재: 두 스테이지 모두 `0 error / 0 warning` — 1스테이지 pressure 0.57~0.92, 2스테이지 0.59~0.95 (목표 밴드 0.6~0.95. 밴드 아래: 1스테이지 10웨이브(주사위 웨이브, 일부러 가볍게), 2스테이지 18웨이브. 2스테이지 3웨이브 0.95 tight). 첫 등장 혼합(D-022) 이후 화살탑만 쓰면 1스테이지 21 · 2스테이지 22웨이브에서 벽 — `python tools/gen_waves.py --arrow-only <dir>`
+현재: 미로 기준 빌드는 두 스테이지 모두 30웨이브 완주 — 밴드 밖 1스테이지 6개(최대 1.06, 3웨이브), 2스테이지 3개(최대 1.07, 19웨이브). 미로 없는 혼합 빌드는 16~19웨이브에서 무너진다(미로가 필수 기술, GDD Risks).
 
-> 체커는 Claude Code 스킬 폴더에 있고 이 레포에 없다. 다른 사람이 클론하면 위 명령은 동작하지 않는다 — 협업자가 생기면 `tools/`로 복사해야 한다.
+> 외부 커브 체커(`~/.claude/skills/tower-defense/scripts/td_curve_check.py`)는 참고용이다. kill_zone 상수 하나라 미로 길이 변화를 표현 못 해서 웨이브별 모양이 시뮬레이션과 다르다(현재 0 error, 후반 저압 경고 1~2개).
 
 ## 라이선스
 

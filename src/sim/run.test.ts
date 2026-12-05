@@ -20,19 +20,34 @@ test('방어 없이 1웨이브: 8마리 전부 리크, 바운티 없음, 클리�
   let t = 0;
   while (run.phase === 'wave' && t++ < 60 * 60) step(run);
   assert.equal(run.lives, START_LIVES - 8);
-  assert.equal(run.gold, 400 + 30);
+  assert.equal(run.gold, stage1.start_gold + stage1.waves[0].clear_bonus);
   assert.equal(run.wave, 1);
   assert.equal(run.phase, 'build');
 });
 
-test('이동 시간이 경로길이/속도와 1틱 이내 (wave-economy Edge cases)', () => {
+test('이동 시간: 최단 경로 이상, 최단 + 3타일 이하 (적마다 경로가 달라도 크게 돌지 않는다, 실측 최대 +2.8)', () => {
   const run = newRun();
   startWave(run);
-  const pathLen = run.dist[run.grid.spawn]; // 스폰→목표 거리장 값 = 경로 길이
-  let ticks = 0;
-  while (run.leaked === 0) { step(run); ticks++; }
-  const expect = pathLen / 2.0 / TICK;
-  assert.ok(Math.abs(ticks - expect) <= 1.5, `${ticks} vs ${expect}`);
+  const shortest = run.dist[run.grid.spawn]; // 스폰→목표 최단 거리
+  const spawnT = new Map<number, number>(), times: number[] = [];
+  let prev = new Set<number>();
+  while (run.phase === 'wave') {
+    step(run);
+    const now = new Set(run.enemies.map((e) => e.id));
+    for (const id of now) if (!spawnT.has(id)) spawnT.set(id, run.tick);
+    for (const id of prev) if (!now.has(id)) times.push((run.tick - spawnT.get(id)! + 1) * TICK);
+    prev = now;
+  }
+  assert.equal(times.length, 8);
+  for (const t of times) assert.ok(t * 2.0 >= shortest - 0.05 && t * 2.0 <= shortest + 3, `${(t * 2).toFixed(2)} vs ${shortest.toFixed(2)}`);
+});
+
+test('적마다 다른 줄로 간다', () => {
+  const run = newRun();
+  startWave(run);
+  const rows = new Set<number>();
+  while (run.phase === 'wave') { step(run); for (const e of run.enemies) if (e.x > 10 && e.x < 20) rows.add(Math.floor(e.y)); }
+  assert.ok(rows.size >= 3, `줄 ${[...rows]}`);
 });
 
 test('라이프 0이면 패배, 아래로 내려가지 않음', () => {
