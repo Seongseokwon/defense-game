@@ -10,6 +10,8 @@ const TILE = 32;
 const COLOR = { wall: 0x3f3a34, lane: 0x8e867a, zone: 0x635c52, crystal: 0x4ad8d0, spawn: 0x8a4a7a, outline: 0x1a1420, path: 0xfff8e0, ok: 0x7ee07e, bad: 0xff5a5a, text: '#fff8e0' };
 const TOWER_COLOR: Record<TowerKind, number> = { arrow: 0xffd24a, pierce: 0xcdd4dc, frost: 0x4ad8d0, antiair: 0x5aa8ff, cannon: 0xff8c3a };
 const ENEMY_COLOR: Record<string, number> = { grunt: 0x8a4a7a, runner: 0xc070b0, swarm: 0xb05a9a, armored: 0x5e3052, flying: 0x9a7ad8, boss: 0x3a1a32 };
+const ENEMY_NAME: Record<string, string> = { grunt: '그런트', runner: '러너', swarm: '스웜', armored: '장갑', flying: '비행', boss: '보스' };
+const SPEEDS = [1, 1.5, 2, 3]; // 개발용 토글. 실제 해금 조건은 speed-tiers (D-006)
 const ENEMY_SIZE: Record<string, number> = { swarm: 0.25, boss: 0.6 };
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: COLOR.text };
 const BTN = { ...FONT, color: '#1a1420', backgroundColor: '#cdd4dc', padding: { x: 6, y: 4 } };
@@ -18,6 +20,9 @@ const BTN = { ...FONT, color: '#1a1420', backgroundColor: '#cdd4dc', padding: { 
 export default class PlayScene extends Phaser.Scene {
   private run!: Run;
   private acc = 0;
+  private speed = 0;
+  private preview!: Phaser.GameObjects.Text;
+  private results!: Phaser.GameObjects.Container;
   private building: TowerKind | null = null;
   private selected: Tower | null = null;
   private hover = -1;
@@ -37,8 +42,13 @@ export default class PlayScene extends Phaser.Scene {
   init() {
     this.run = createRun(stage1 as StageData, parseMap(STAGE1_MAP));
     this.acc = 0;
+    // 개발용: ?wave=30&gold=99999 로 후반 웨이브 바로 테스트 (M4 성능 기준: 30웨이브 동시 66마리)
+    const q = new URLSearchParams(location.search);
+    if (q.has('wave')) this.run.wave = Math.min(29, Math.max(0, Number(q.get('wave')) - 1));
+    if (q.has('gold')) this.run.gold = Number(q.get('gold'));
     this.building = null;
     this.selected = null;
+    this.buildBtns = []; // 씬 인스턴스는 재시작에도 재사용된다
   }
 
   create() {
@@ -56,6 +66,7 @@ export default class PlayScene extends Phaser.Scene {
     this.gfx = this.add.graphics();
     this.overlay = this.add.graphics();
     this.hud = this.add.text(8, 8, '', FONT);
+    this.preview = this.add.text(8, 30, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
     this.msg = this.add.text(W / 2, 40, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
 
     // 하단: 건설 메뉴 (build-hud rule 1)
@@ -70,12 +81,19 @@ export default class PlayScene extends Phaser.Scene {
       if (this.selected && !this.report(sell(this.run, this.selected.id))) this.selected = null;
     }).setOrigin(1, 0);
 
+    const panel = this.add.rectangle(W / 2, H / 2, 360, 180, COLOR.outline, 0.92).setStrokeStyle(2, 0xfff8e0);
+    const title = this.add.text(W / 2, H / 2 - 50, '', { ...FONT, fontSize: '24px' }).setOrigin(0.5).setName('title');
+    const again = this.add.text(W / 2, H / 2 + 40, ' 다시 하기 ', { ...BTN, fontSize: '20px', backgroundColor: '#ffd24a' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    again.on('pointerdown', () => this.scene.restart());
+    this.results = this.add.container(0, 0, [panel, title, again]).setVisible(false);
+
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { this.hover = this.cellAt(p); });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(this.cellAt(p)));
     const kb = this.input.keyboard!;
     TOWER_KINDS.forEach((k, n) => kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][n]}`, () => this.toggleBuild(k)));
     kb.on('keydown-ESC', () => { this.building = null; this.selected = null; });
     kb.on('keydown-SPACE', () => startWave(this.run));
+    kb.on('keydown-F', () => { this.speed = (this.speed + 1) % SPEEDS.length; });
     kb.on('keydown-U', () => this.selected && this.report(upgrade(this.run, this.selected.id)));
   }
 
@@ -112,7 +130,8 @@ export default class PlayScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     // 고정 틱 누산기 (wave-economy rule 8). 탭 전환 후 몰아치기 방지로 0.25초 상한.
-    this.acc = Math.min(this.acc + delta / 1000, 0.25);
+    // 배속은 게임 클럭 배수: 누산기에 더 많이 넣을 뿐 틱 길이는 그대로다.
+    this.acc = Math.min(this.acc + (delta / 1000) * SPEEDS[this.speed], 0.25 * SPEEDS[this.speed]);
     while (this.acc >= TICK) { step(this.run); this.acc -= TICK; }
     if (this.selected && !this.run.towers.includes(this.selected)) this.selected = null;
     this.draw();
@@ -157,7 +176,18 @@ export default class PlayScene extends Phaser.Scene {
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
-    this.hud.setText(`♥ ${r.lives}  G ${r.gold}  웨이브 ${Math.min(r.wave + 1, 30)}/30  ${phase}  ${Math.round(this.game.loop.actualFps)}fps`);
+    this.hud.setText(`♥ ${r.lives}  G ${r.gold}  웨이브 ${Math.min(r.wave + 1, 30)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps`);
     this.startBtn.setVisible(r.phase === 'build');
+
+    // 다음 웨이브 구성 공개 (wave-economy rule 9). 빌드 중엔 이번에 올 웨이브, 웨이브 중엔 그다음.
+    const n = r.phase === 'build' ? r.wave : r.wave + 1;
+    const w = r.stage.waves[n];
+    this.preview.setText(w ? `${r.phase === 'build' ? '이번' : '다음'} 웨이브 ${n + 1}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '');
+
+    const over = r.phase === 'won' || r.phase === 'lost';
+    if (over && !this.results.visible) {
+      (this.results.getByName('title') as Phaser.GameObjects.Text).setText(r.phase === 'won' ? `30웨이브 클리어! ♥ ${r.lives}` : `패배 — 웨이브 ${r.wave + 1}`);
+      this.results.setVisible(true);
+    }
   }
 }
