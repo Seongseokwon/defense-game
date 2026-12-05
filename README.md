@@ -11,7 +11,7 @@
 
 ## 현재 상태
 
-기획 단계. 코드는 아직 없다.
+**M1 그레이박스 플레이 가능** (도형만). `npm install && npm run dev` → http://localhost:5173 · 조작: 1~5 타워 선택, 클릭 설치, 타워 클릭 후 U 업그레이드, Space START, F 배속(개발용), `?wave=30&gold=99999`로 후반 테스트. `npm test`로 시뮬레이션 코어·맵 킬존 검사. M1 검증 결과는 [docs/playtests/m1-bot.md](docs/playtests/m1-bot.md).
 
 | | |
 |---|---|
