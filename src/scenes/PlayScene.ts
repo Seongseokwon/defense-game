@@ -32,6 +32,10 @@ export default class PlayScene extends Phaser.Scene {
   private hover = -1;
   private gfx!: Phaser.GameObjects.Graphics;
   private overlay!: Phaser.GameObjects.Graphics;
+  // 적은 미리 만든 텍스처 스프라이트로 그린다 — Graphics로 매 프레임 원을 그리면 90마리에서 모바일 31fps (M4 측정)
+  private enemyLayer!: Phaser.GameObjects.Layer;
+  private enemySprites = new Map<number, { body: Phaser.GameObjects.Image; bg: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Image }>();
+  private hudAt = 0;
   private hud!: Phaser.GameObjects.Text;
   private msg!: Phaser.GameObjects.Text;
   private startBtn!: Phaser.GameObjects.Text;
@@ -64,6 +68,8 @@ export default class PlayScene extends Phaser.Scene {
     this.building = null;
     this.selected = null;
     this.buildBtns = []; // 씬 인스턴스는 재시작에도 재사용된다
+    this.enemySprites = new Map();
+    this.hudAt = 0;
   }
 
   create() {
@@ -79,7 +85,18 @@ export default class PlayScene extends Phaser.Scene {
     this.add.rectangle((g.spawn % g.w + 0.5) * TILE, (Math.floor(g.spawn / g.w) + 0.5) * TILE, TILE * 0.8, TILE * 0.8, COLOR.spawn).setStrokeStyle(2, COLOR.outline);
 
     this.gfx = this.add.graphics();
+    this.enemyLayer = this.add.layer();
     this.overlay = this.add.graphics();
+    if (!this.textures.exists('px')) {
+      const m = this.make.graphics({}, false);
+      m.fillStyle(0xffffff).fillRect(0, 0, 1, 1).generateTexture('px', 1, 1).clear();
+      for (const [type, color] of Object.entries(ENEMY_COLOR)) for (const slow of [0, 1]) {
+        const rad = (ENEMY_SIZE[type] ?? 0.35) * TILE, s = Math.ceil(rad * 2 + 4);
+        m.fillStyle(color).fillCircle(s / 2, s / 2, rad).lineStyle(2, slow ? 0x4ad8d0 : COLOR.outline).strokeCircle(s / 2, s / 2, rad);
+        m.generateTexture(`e-${type}-${slow}`, s, s).clear();
+      }
+      m.destroy();
+    }
     this.hud = this.add.text(8, 8, '', FONT);
     this.preview = this.add.text(8, 30, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
     this.msg = this.add.text(W / 2, 40, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
@@ -170,11 +187,23 @@ export default class PlayScene extends Phaser.Scene {
       gx.fillStyle(TOWER_COLOR[t.kind]).fillRect(x0, y0, w, h).lineStyle(2, COLOR.outline).strokeRect(x0, y0, w, h);
       for (let k = 0; k < t.tier; k++) gx.fillStyle(COLOR.outline).fillRect(x0 + 3 + k * 6, y0 + 3, 4, 4); // 티어 점 (티어는 오버레이, D-015)
     }
+    const alive = new Set<number>();
     for (const e of r.enemies) {
+      alive.add(e.id);
       const rad = (ENEMY_SIZE[e.type] ?? 0.35) * TILE, x = e.x * TILE, y = e.y * TILE;
-      gx.fillStyle(ENEMY_COLOR[e.type] ?? 0xffffff).fillCircle(x, y, rad).lineStyle(2, e.slowLeft > 0 ? 0x4ad8d0 : COLOR.outline).strokeCircle(x, y, rad);
-      gx.fillStyle(COLOR.outline).fillRect(x - rad, y - rad - 6, rad * 2, 3).fillStyle(COLOR.ok).fillRect(x - rad, y - rad - 6, rad * 2 * Math.max(0, e.hp / e.maxHp), 3);
+      let s = this.enemySprites.get(e.id);
+      if (!s) {
+        const px = () => new Phaser.GameObjects.Image(this, 0, 0, 'px').setOrigin(0, 0);
+        s = { body: new Phaser.GameObjects.Image(this, 0, 0, `e-${e.type}-0`), bg: px().setTint(COLOR.outline), bar: px().setTint(COLOR.ok) };
+        s.bg.setDisplaySize(rad * 2, 3);
+        this.enemyLayer.add([s.body, s.bg, s.bar]);
+        this.enemySprites.set(e.id, s);
+      }
+      s.body.setTexture(`e-${e.type}-${e.slowLeft > 0 ? 1 : 0}`).setPosition(x, y);
+      s.bg.setPosition(x - rad, y - rad - 6);
+      s.bar.setPosition(x - rad, y - rad - 6).setDisplaySize(Math.max(0.01, rad * 2 * Math.max(0, e.hp / e.maxHp)), 3);
     }
+    for (const [id, s] of this.enemySprites) if (!alive.has(id)) { s.body.destroy(); s.bg.destroy(); s.bar.destroy(); this.enemySprites.delete(id); }
 
     // 배치 고스트 + 사거리 + 바뀔 경로 (build-hud rule 5)
     const ov = this.overlay.clear();
@@ -199,7 +228,10 @@ export default class PlayScene extends Phaser.Scene {
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
-    this.hud.setText(`${this.stageName === 'stage-2' ? 'S2' : 'S1'}  ♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.max(1, r.wave)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps` + (this.stress ? `  적 최대 ${this.stress.peak}  최저 ${Number.isFinite(this.stress.minFps) ? Math.round(this.stress.minFps) : '-'}fps` : ''));
+    if (this.time.now >= this.hudAt) { // 텍스트는 바뀔 때마다 텍스처를 다시 만든다 — 초당 4번만
+      this.hudAt = this.time.now + 250;
+      this.hud.setText(`${this.stageName === 'stage-2' ? 'S2' : 'S1'}  ♥ ${r.lives}  G ${r.gold}  타워 ${r.towers.length}/${TOWER_CAP}  웨이브 ${Math.max(1, r.wave)}/30  ${phase}  F:${SPEEDS[this.speed]}x  ${Math.round(this.game.loop.actualFps)}fps` + (this.stress ? `  적 최대 ${this.stress.peak}  최저 ${Number.isFinite(this.stress.minFps) ? Math.round(this.stress.minFps) : '-'}fps` : ''));
+    }
     // START = 다음 웨이브 부르기 (build-hud rule 3, D-027). 테두리 링: 빌드 중엔 남은 대기, 웨이브 중엔 재등장까지 5초
     this.startBtn.setVisible(canStart(r));
     this.badge.setText(r.active.length > 1 ? `×${r.active.length}` : '');
