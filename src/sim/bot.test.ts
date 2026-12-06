@@ -30,8 +30,9 @@ test('화살탑만으로는 25웨이브 전에 진다', async () => {
   }
 });
 
-// M2 완료 조건: 타워 특화 / 유닛 특화 / 혼합 세 빌드가 드래프트·주사위를 포함한 규칙으로 30웨이브 클리어
-test('M2: 세 빌드(타워 특화·유닛 특화·혼합) 모두 30웨이브 클리어', async () => {
+// 드래프트·주사위·유닛을 켠 M2 규칙에서 기준 타워 빌드가 카드 정책(타워 / 유닛 / 혼합)과 유닛 추가에 관계없이 30웨이브를 깬다.
+// 주의: 세 빌드 모두 같은 타워 12기 계획이라 '유닛 특화 빌드가 성립한다'는 검증이 아니다 — 타워를 줄이고 유닛에 기대는 빌드는 아직 못 깬다(D-030)
+test('M2 규칙: 기준 타워 빌드 + 카드 정책 3종(유닛 유무) 30웨이브 클리어', async () => {
   const { TOWER_PICK, UNIT_PICK, MIXED_PICK, UNIT_PLAN } = await import('./bot.ts');
   for (const [name, stage] of [['stage-1', stage1], ['stage-2', stage2]] as const) {
     for (const [label, pol, units] of [['타워', TOWER_PICK, []], ['유닛', UNIT_PICK, UNIT_PLAN], ['혼합', MIXED_PICK, UNIT_PLAN.slice(0, 2)]] as const) {

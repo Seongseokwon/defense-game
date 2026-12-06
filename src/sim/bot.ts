@@ -87,8 +87,8 @@ function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean, uni
   }
 }
 
-export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = false, draft?: DraftPolicy, units: UnitPlan = []): { run: Run; log: WaveLog[] } {
-  const run = createRun(stage, parseMap(map), 1, { draft: !!draft, dice: !!draft, roster: units.map(([k]) => k) }); // 드래프트 정책이 있으면 M2 전체 규칙(주사위 포함)
+export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = false, draft?: DraftPolicy, units: UnitPlan = [], seed = 1): { run: Run; log: WaveLog[] } {
+  const run = createRun(stage, parseMap(map), seed, { draft: !!draft, dice: !!draft, roster: units.map(([k]) => k) }); // 드래프트 정책이 있으면 M2 전체 규칙(주사위 포함)
   const next = { i: 0 };
   const log: WaveLog[] = [];
   let leakedBefore = 0;

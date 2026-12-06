@@ -7,7 +7,7 @@ import { STAGE_MAPS } from '../sim/maps.ts';
 import { createRun, step, startWave, canStart, pick, resolveDice, useBomb, type Pending, TICK, BUILD_TIME, START_COOLDOWN, type Run } from '../sim/run.ts';
 import { MAZE_PLAN } from '../sim/bot.ts';
 import { effectText, STAT_KEYS } from '../sim/cards.ts';
-import { BUFF_NAME, outcomeText } from '../sim/dice.ts';
+import { BUFF_NAME, outcomeText, DICE_WAVES } from '../sim/dice.ts';
 import { UNITS, UNIT_KINDS, summon, summonCost, summonError, type UnitKind } from '../sim/units.ts';
 import { towerRange, TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
@@ -18,6 +18,8 @@ const ENEMY_COLOR: Record<string, number> = { grunt: 0x8a4a7a, runner: 0xc070b0,
 const ENEMY_NAME: Record<string, string> = { grunt: '그런트', runner: '러너', swarm: '스웜', armored: '장갑', flying: '비행', boss: '보스' };
 const SPEEDS = [1, 1.5, 2, 3]; // 개발용 토글. 실제 해금 조건은 speed-tiers (D-006)
 const ENEMY_SIZE: Record<string, number> = { swarm: 0.25, boss: 0.6 };
+// 패널 표시용 기본 DPS (카드 보정 제외, 티어마다 피해 ×5)
+const dpsOf = (k: TowerKind, tier: number) => Math.round(TOWERS[k].damage * TOWERS[k].rate * 5 ** (tier - 1));
 const UNIT_COLOR: Record<UnitKind, number> = { hero: 0xffd24a, shield: 0x8fa3b8, archer: 0x7ee07e, mage: 0xc89aff };
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: COLOR.text };
 const BTN = { ...FONT, color: '#1a1420', backgroundColor: '#cdd4dc', padding: { x: 6, y: 4 } };
@@ -120,7 +122,8 @@ export default class PlayScene extends Phaser.Scene {
 
     // 하단: 건설 메뉴 (build-hud rule 1)
     TOWER_KINDS.forEach((k, n) => {
-      const b = this.add.text(8 + n * 128, H - 8, `${n + 1} ${TOWERS[k].name} ${TOWERS[k].cost}`, BTN).setOrigin(0, 1).setInteractive({ useHandCursor: true });
+      const prev = this.buildBtns[n - 1];
+      const b = this.add.text(prev ? prev.x + prev.width + 6 : 8, H - 8, `${n + 1} ${TOWERS[k].name} ${TOWERS[k].cost} ${TOWERS[k].size.join('×')}`, BTN).setOrigin(0, 1).setInteractive({ useHandCursor: true });
       b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.toggleBuild(k); });
       this.buildBtns.push(b);
     });
@@ -315,7 +318,7 @@ export default class PlayScene extends Phaser.Scene {
 
     const s = this.selected;
     if (s) ov.lineStyle(2, COLOR.path, 0.9).strokeCircle(s.x * TILE, s.y * TILE, towerRange(r, s.kind) * TILE);
-    this.upBtn.setVisible(!!s).setText(s ? (s.tier >= MAX_TIER ? '최대 티어' : r.freeUpgrades ? 'U 업그레이드 무료' : `U 업그레이드 ${upgradeCost(s)}`) : '');
+    this.upBtn.setVisible(!!s).setText(s ? (s.tier >= MAX_TIER ? '최대 티어' : `U 업그레이드 ${r.freeUpgrades ? '무료' : upgradeCost(s)}  DPS ${dpsOf(s.kind, s.tier)} → ${dpsOf(s.kind, s.tier + 1)}`) : '');
     this.sellBtn.setVisible(!!s).setText(s ? `매각 +${sellValue(s)}` : '');
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
@@ -339,7 +342,7 @@ export default class PlayScene extends Phaser.Scene {
     // 다음에 부를 웨이브 구성 공개 (wave-economy rule 9)
     const w = r.stage.waves[r.wave];
     const cards = STAT_KEYS.filter((k) => r.mods[k]).map((k) => effectText({ key: k, value: r.mods[k] })).join(' · ');
-    this.preview.setText((w ? `다음 웨이브 ${r.wave + 1}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '') + (cards ? `   |  카드 ${cards}` : '') + (r.bombs ? `   |  폭탄 ${r.bombs} (B)` : ''));
+    this.preview.setText((w ? `다음 웨이브 ${r.wave + 1}${r.dice && DICE_WAVES.includes(r.wave) ? ' [주사위]' : ''}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '') + (cards ? `   |  카드 ${cards}` : '') + (r.bombs ? `   |  폭탄 ${r.bombs} (B)` : ''));
 
     this.drawDraft();
 
