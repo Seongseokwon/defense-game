@@ -1,6 +1,6 @@
 # Crystal Lane (가제) — Game Design Document
 
-**Version:** 0.20 · **Updated:** 2026-12-06 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.21 · **Updated:** 2026-12-06 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 
@@ -156,6 +156,7 @@
 
 ## Change log
 
+**0.21 (2026-12-06):** 타워 타겟팅 5종(first / last / strongest / weakest / closest, 타워 패널에서 선택)과 일시정지(버튼 · P · 탭 숨김 시 자동) 구현 — build-hud rule 6, towers rule 4, speed-tiers rule 6. 일시정지 중에도 설치·타겟팅 명령은 받는다.
 **0.20 (2026-12-06):** 유닛 막는 범위 1.0 → 1.5(D-031). M2 '유닛 특화 빌드' 조건을 '같은 타워 6기에서 유닛이 이득'으로 정의하고 시뮬레이션으로 충족(10시드 전승, 평균 라이프 타워만보다 +3 / +9). 남은 M2 조건: 주사위 빈도 체감 플레이테스트.
 **0.19 (2026-12-06):** M2 구현 — 드래프트·주사위·소환 유닛(D-030) 그레이박스. 기준 타워 빌드는 카드 정책·유닛 유무와 무관하게 30웨이브 클리어(20시드 무패). **M2 완료 조건 미충족: 타워를 줄이고 유닛에 기대는 '유닛 특화' 빌드가 성립하지 않는다**(타워 6기 + 유닛은 배치 6곳 모두 17~28웨이브 패배, 유닛 없을 때보다 나쁜 경우가 많다). 주사위 빈도 체감은 플레이테스트 대기.
 **0.18 (2026-12-05):** M2 착수 — 카드 드래프트 코어, 카드 수치 축소(D-029). 모바일 실측 아이폰 3x 94마리 60fps.
