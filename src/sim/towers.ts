@@ -67,6 +67,7 @@ export function placeError(run: Run, kind: TowerKind, anchor: number): string | 
   if (run.gold < TOWERS[kind].cost) return '골드 부족';
   const cellOf = (e: Enemy) => Math.floor(e.y) * run.grid.w + Math.floor(e.x);
   if (run.enemies.some((e) => cells.includes(e.cell) || cells.includes(cellOf(e)))) return '적이 지나는 중';
+  if (run.units.some((u) => u.alive && cells.includes(u.cell))) return '유닛이 있음';
   const blocked = new Set([...run.blocked, ...cells]);
   const dist = flowField(run.grid, blocked);
   // 스폰과 걷고 있는 모든 적이 목표에 닿아야 한다 (towers rule 1d, build-hud Edge cases)

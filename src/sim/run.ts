@@ -4,6 +4,7 @@ import { type Grid, flowField, neighbors, cellCenter } from './map.ts';
 import { rngStep } from './rng.ts';
 import { type Tower, fireTowers } from './towers.ts';
 import { type Card, type Mods, emptyMods, drawCards, streamFor, apply, DRAFT_TAG } from './cards.ts';
+import { type Unit, type UnitKind, enemyBlocked, assignBlocks, fireUnits } from './units.ts';
 import { type Buff, type Outcome, DICE_WAVES, DICE_DRAFT_TAG, BUFF, BOMB, enemySums, roll, OUTCOMES, buffReward } from './dice.ts';
 
 export const TICK = 1 / 60;
@@ -27,6 +28,7 @@ export interface Enemy {
   slowLeft: number; // 감속 남은 시간(초)
   prefY: number; // 선호하는 줄(타일 y). 적마다 다른 경로를 만든다
   wave: number; // 소속 웨이브 (웨이브별 정산, rule 1c)
+  blockedBy: number; // 막고 있는 유닛의 run.units 인덱스, 없으면 -1
 }
 
 // 진행 중인 웨이브. 웨이브마다 스폰 시계가 따로 돈다
@@ -70,9 +72,11 @@ export interface Run {
   enemySums: Record<number, Buff>; // 이번 런의 적군 강화 합계 (dice-wave rule 2, 런 시작 시 공개)
   bombs: number; // 주사위 11
   freeUpgrades: number; // 주사위 9
+  roster: UnitKind[]; // 편성 (최대 3기)
+  units: Unit[]; // 한 번이라도 소환한 유닛 (죽어도 남는다 — 부활 비용 계산)
 }
 
-export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?: boolean; dice?: boolean } = {}): Run {
+export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?: boolean; dice?: boolean; roster?: UnitKind[] } = {}): Run {
   const blocked = new Set<number>();
   return {
     stage, grid, tick: 0, gold: stage.start_gold, lives: START_LIVES, wave: 0, phase: 'build',
@@ -80,6 +84,7 @@ export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?
     dist: flowField(grid, blocked), nextId: 1, leaked: 0, rng: seed,
     seed, draft: opts.draft ?? false, pending: [], mods: emptyMods(), picks: 0,
     dice: opts.dice ?? false, enemySums: enemySums(seed), bombs: 0, freeUpgrades: 0,
+    roster: (opts.roster ?? []).slice(0, 3), units: [],
   };
 }
 
@@ -120,7 +125,7 @@ function rollDice(run: Run): EnemyGroup[] {
   if (o?.kind === 'bounty') bounty += o.value;
   if (o?.kind === 'bomb') run.bombs++;
   if (o?.kind === 'upgrade') { if (run.towers.length) run.freeUpgrades++; else run.gold += 100; } // Edge cases: 타워 0기면 골드 100
-  if (o?.kind === 'draft') { run.gold += o.gold; run.pending.push({ kind: 'draft', wave: n, cards: drawCards(run.mods, streamFor(run.seed, n, DICE_DRAFT_TAG)) }); }
+  if (o?.kind === 'draft') { run.gold += o.gold; run.pending.push({ kind: 'draft', wave: n, cards: drawCards(run.mods, streamFor(run.seed, n, DICE_DRAFT_TAG), run.roster.length > 0) }); }
   return run.stage.waves[n].groups.map((g) => {
     const real = (g as EnemyGroup & { real?: { hp: number; armor: number } }).real ?? g;
     return { ...g, count: Math.ceil(g.count * count - 1e-9), speed: g.speed * speed, bounty: Math.round(g.bounty * bounty), real: { hp: real.hp * hp, armor: real.armor } };
@@ -133,7 +138,7 @@ export function resolveDice(run: Run, choice: 'gold' | 'card' = 'gold'): string 
   if (!p || p.kind !== 'dice') return '주사위 대기 아님';
   run.pending.shift();
   if (p.buff && choice === 'gold') run.gold += p.reward;
-  if (p.buff && choice === 'card') run.pending.unshift({ kind: 'draft', wave: p.wave, cards: drawCards(run.mods, streamFor(run.seed, p.wave, DICE_DRAFT_TAG)) });
+  if (p.buff && choice === 'card') run.pending.unshift({ kind: 'draft', wave: p.wave, cards: drawCards(run.mods, streamFor(run.seed, p.wave, DICE_DRAFT_TAG), run.roster.length > 0) });
   return null;
 }
 
@@ -161,7 +166,7 @@ function spawn(run: Run, g: EnemyGroup, wave: number) {
   const real = (g as EnemyGroup & { real?: { hp: number; armor: number } }).real ?? g;
   run.enemies.push({
     id: run.nextId++, type: g.type, hp: real.hp, maxHp: real.hp, armor: real.armor,
-    speed: g.speed, bounty: g.bounty, x, y, cell: run.grid.spawn, slowLeft: 0, prefY, wave,
+    speed: g.speed, bounty: g.bounty, x, y, cell: run.grid.spawn, slowLeft: 0, prefY, wave, blockedBy: -1,
   });
 }
 
@@ -233,14 +238,16 @@ export function step(run: Run) {
   }
 
   run.enemies = run.enemies.filter((e) => {
-    if (!moveEnemy(run, e)) return true;
+    if (enemyBlocked(run, e) || !moveEnemy(run, e)) return true;
     run.lives = Math.max(0, run.lives - (e.type === 'boss' ? BOSS_LEAK : 1)); // 리크는 바운티 없음 (rule 5)
     run.leaked++;
     return false;
   });
   if (run.lives === 0) { run.phase = 'lost'; return; }
 
+  assignBlocks(run);
   fireTowers(run, (e) => remaining(run, e));
+  fireUnits(run, (e) => remaining(run, e));
   for (const e of run.enemies) if (e.hp <= 0) run.gold += withGold(run, e.bounty);
   run.enemies = run.enemies.filter((e) => e.hp > 0);
 
@@ -248,7 +255,7 @@ export function step(run: Run) {
   run.active = run.active.filter((a) => {
     if (a.spawnIdx < a.spawns.length || run.enemies.some((e) => e.wave === a.n)) return true;
     run.gold += withGold(run, run.stage.waves[a.n].clear_bonus);
-    if (run.draft && a.n < run.stage.waves.length - 1) run.pending.push({ kind: 'draft', wave: a.n, cards: drawCards(run.mods, streamFor(run.seed, a.n, DRAFT_TAG)) }); // 마지막 웨이브는 드래프트 없음(런당 29회)
+    if (run.draft && a.n < run.stage.waves.length - 1) run.pending.push({ kind: 'draft', wave: a.n, cards: drawCards(run.mods, streamFor(run.seed, a.n, DRAFT_TAG), run.roster.length > 0) }); // 마지막 웨이브는 드래프트 없음(런당 29회)
     return false;
   });
   if (run.active.length === 0) {
