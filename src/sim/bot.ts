@@ -5,7 +5,7 @@ import type { StageData } from './stage.ts';
 import { parseMap, type MapDef } from './map.ts';
 import { createRun, step, startWave, pick, resolveDice, type Run } from './run.ts';
 import type { Card } from './cards.ts';
-import { summon, summonCost, type UnitKind } from './units.ts';
+import { summon, summonCost, UNITS, type UnitKind } from './units.ts';
 import { place, upgrade, upgradeCost, TOWERS, MAX_TIER, type TowerKind } from './towers.ts';
 
 export type Plan = [TowerKind, number, number][]; // [타워, x, y] 앵커(왼쪽 위) 타일 좌표
@@ -34,6 +34,8 @@ export const MIXED_PICK = prefer(['tower.damage', 'unit.damage', 'tower.rate', '
 // 유닛 배치: COUNTER_PLAN 타워 사이 레인 가운데 줄(y8)의 빈 칸 — 타워 사거리 안에서 적을 세운다
 export type UnitPlan = [UnitKind, number, number][];
 export const UNIT_PLAN: UnitPlan = [['shield', 22, 8], ['hero', 21, 8], ['archer', 23, 8]];
+// 유닛 특화 빌드의 타워 6기: 카운터를 하나씩 섞는다(화살 5 + 대포처럼 대공이 없으면 비행 웨이브에서 진다). 두 스테이지 공통 좌표
+export const UNIT_BUILD_PLAN: Plan = [['arrow', 22, 7], ['arrow', 22, 9], ['cannon', 18, 7], ['pierce', 21, 7], ['antiair', 20, 7], ['antiair', 24, 7]];
 export const TOWER_PICK = prefer(['tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
 
 // 대기 중인 선택을 전부 처리: 주사위 적군 강화 보상은 골드, 드래프트는 정책대로
@@ -65,9 +67,10 @@ function focus(run: Run): TowerKind {
 }
 
 function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean, units: UnitPlan = []) {
-  // 유닛 소환·부활이 먼저 (유닛 빌드는 유닛을 항상 세워 둔다)
+  // 유닛 소환·부활이 먼저 (유닛 빌드는 유닛을 항상 세워 둔다). 부활 비용이 소환 비용의 2배를 넘으면 포기 — 무한 부활은 골드를 다 먹는다 (D-031)
   for (const [kind, x, y] of units) {
-    if (run.units.find((u) => u.kind === kind)?.alive || run.gold < summonCost(run, kind)) continue;
+    const cost = summonCost(run, kind);
+    if (run.units.find((u) => u.kind === kind)?.alive || run.gold < cost || cost > UNITS[kind].cost * 2) continue;
     summon(run, kind, y * run.grid.w + x);
   }
   for (;;) {
