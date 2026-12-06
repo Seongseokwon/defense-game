@@ -8,6 +8,7 @@ import { createRun, step, startWave, canStart, pick, resolveDice, useBomb, type 
 import { MAZE_PLAN } from '../sim/bot.ts';
 import { effectText, STAT_KEYS } from '../sim/cards.ts';
 import { BUFF_NAME, outcomeText } from '../sim/dice.ts';
+import { UNITS, UNIT_KINDS, summon, summonCost, summonError, type UnitKind } from '../sim/units.ts';
 import { towerRange, TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
 
 const TILE = 32;
@@ -17,6 +18,7 @@ const ENEMY_COLOR: Record<string, number> = { grunt: 0x8a4a7a, runner: 0xc070b0,
 const ENEMY_NAME: Record<string, string> = { grunt: '그런트', runner: '러너', swarm: '스웜', armored: '장갑', flying: '비행', boss: '보스' };
 const SPEEDS = [1, 1.5, 2, 3]; // 개발용 토글. 실제 해금 조건은 speed-tiers (D-006)
 const ENEMY_SIZE: Record<string, number> = { swarm: 0.25, boss: 0.6 };
+const UNIT_COLOR: Record<UnitKind, number> = { hero: 0xffd24a, shield: 0x8fa3b8, archer: 0x7ee07e, mage: 0xc89aff };
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: COLOR.text };
 const BTN = { ...FONT, color: '#1a1420', backgroundColor: '#cdd4dc', padding: { x: 6, y: 4 } };
 
@@ -30,6 +32,8 @@ export default class PlayScene extends Phaser.Scene {
   private preview!: Phaser.GameObjects.Text;
   private results!: Phaser.GameObjects.Container;
   private building: TowerKind | null = null;
+  private summoning: UnitKind | null = null;
+  private unitBtns: [UnitKind, Phaser.GameObjects.Text][] = [];
   private selected: Tower | null = null;
   private hover = -1;
   private gfx!: Phaser.GameObjects.Graphics;
@@ -56,7 +60,7 @@ export default class PlayScene extends Phaser.Scene {
     // 개발용: ?stage=2 스테이지 선택, ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 29·30웨이브 동시 130마리 — 29웨이브에서 5초 뒤 START)
     const q = new URLSearchParams(location.search);
     this.stageName = q.get('stage') === '2' ? 'stage-2' : 'stage-1';
-    this.run = createRun((this.stageName === 'stage-2' ? stage2 : stage1) as StageData, parseMap(STAGE_MAPS[this.stageName]), Date.now() >>> 0, { draft: !q.has('stress'), dice: !q.has('stress') }); // 스트레스 측정은 드래프트·주사위 없이
+    this.run = createRun((this.stageName === 'stage-2' ? stage2 : stage1) as StageData, parseMap(STAGE_MAPS[this.stageName]), Date.now() >>> 0, { draft: !q.has('stress'), dice: !q.has('stress'), roster: (q.get('units') ?? 'hero').split(',').filter((k): k is UnitKind => (UNIT_KINDS as string[]).includes(k)) }); // 스트레스 측정은 드래프트·주사위 없이
     this.acc = 0;
     if (q.has('wave')) this.run.wave = Math.min(29, Math.max(0, Number(q.get('wave')) - 1));
     if (q.has('gold')) this.run.gold = Number(q.get('gold'));
@@ -70,6 +74,8 @@ export default class PlayScene extends Phaser.Scene {
       this.stress = { peak: 0, minFps: Infinity, t: 0 };
     }
     this.building = null;
+    this.summoning = null;
+    this.unitBtns = [];
     this.selected = null;
     this.buildBtns = []; // 씬 인스턴스는 재시작에도 재사용된다
     this.enemySprites = new Map();
@@ -118,6 +124,16 @@ export default class PlayScene extends Phaser.Scene {
       b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.toggleBuild(k); });
       this.buildBtns.push(b);
     });
+    // 유닛 소환 바 (build-hud rule 7): 편성한 유닛, 현재 소환/부활 비용
+    this.run.roster.forEach((k, n) => {
+      const b = this.add.text(8 + n * 150, H - 44, '', BTN).setOrigin(0, 1).setInteractive({ useHandCursor: true });
+      b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
+        ev.stopPropagation();
+        this.summoning = this.summoning === k ? null : k;
+        this.building = null; this.selected = null;
+      });
+      this.unitBtns.push([k, b]);
+    });
     this.startBtn = this.button(W - 8, H - 8, ' START ', () => startWave(this.run)).setStyle({ fontSize: '22px', backgroundColor: '#ffd24a' }).setOrigin(1, 1);
     this.badge = this.add.text(W - 110, H - 12, '', { ...FONT, fontSize: '20px' }).setOrigin(1, 1);
     this.upBtn = this.button(W - 8, 48, '', () => this.selected && this.report(upgrade(this.run, this.selected.id))).setOrigin(1, 0);
@@ -135,7 +151,7 @@ export default class PlayScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(this.cellAt(p)));
     const kb = this.input.keyboard!;
     TOWER_KINDS.forEach((k, n) => kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][n]}`, () => this.toggleBuild(k)));
-    kb.on('keydown-ESC', () => { this.building = null; this.selected = null; });
+    kb.on('keydown-ESC', () => { this.building = null; this.summoning = null; this.selected = null; });
     kb.on('keydown-SPACE', () => startWave(this.run));
     kb.on('keydown-F', () => { this.speed = (this.speed + 1) % SPEEDS.length; });
     kb.on('keydown-B', () => this.report(useBomb(this.run)));
@@ -194,6 +210,7 @@ export default class PlayScene extends Phaser.Scene {
 
   private toggleBuild(k: TowerKind) {
     this.building = this.building === k ? null : k;
+    this.summoning = null;
     this.selected = null;
   }
 
@@ -205,6 +222,10 @@ export default class PlayScene extends Phaser.Scene {
 
   private onClick(cell: number) {
     if (cell < 0 || this.run.pending.length) return; // 드래프트 중엔 맵 클릭 무시
+    if (this.summoning) { // 유닛 소환 (summon-units rule 6b): 슬롯을 고른 뒤 레인 칸 클릭
+      if (!this.report(summon(this.run, this.summoning, cell))) this.summoning = null;
+      return;
+    }
     if (this.building) {
       if (!this.report(place(this.run, this.building, cell)) && this.run.gold < TOWERS[this.building].cost) this.building = null;
       return;
@@ -256,8 +277,28 @@ export default class PlayScene extends Phaser.Scene {
     }
     for (const [id, s] of this.enemySprites) if (!alive.has(id)) { s.body.destroy(); s.bg.destroy(); s.bar.destroy(); this.enemySprites.delete(id); }
 
+    for (const u of r.units) { // 유닛: 삼각형 + HP 바 (적은 원, 타워는 사각형)
+      if (!u.alive) continue;
+      const x = u.x * TILE, y = u.y * TILE, rad = 0.42 * TILE;
+      gx.fillStyle(UNIT_COLOR[u.kind]).fillTriangle(x, y - rad, x + rad, y + rad * 0.8, x - rad, y + rad * 0.8)
+        .lineStyle(2, COLOR.outline).strokeTriangle(x, y - rad, x + rad, y + rad * 0.8, x - rad, y + rad * 0.8);
+      gx.fillStyle(COLOR.outline).fillRect(x - rad, y - rad - 6, rad * 2, 3).fillStyle(0x4ad8d0).fillRect(x - rad, y - rad - 6, rad * 2 * Math.max(0, u.hp / UNITS[u.kind].hp), 3);
+    }
+    for (const [k, b] of this.unitBtns) {
+      const u = r.units.find((u) => u.kind === k);
+      b.setText(u?.alive ? `${UNITS[k].name} 출전` : `${UNITS[k].name} ${u ? '부활' : '소환'} ${summonCost(r, k)}`)
+        .setBackgroundColor(this.summoning === k ? '#ffd24a' : u?.alive ? '#7ee07e' : r.gold >= summonCost(r, k) ? '#cdd4dc' : '#8a95a3');
+    }
+
     // 배치 고스트 + 사거리 + 바뀔 경로 (build-hud rule 5)
     const ov = this.overlay.clear();
+    if (this.summoning && this.hover >= 0) {
+      const [cx, cy] = [this.hover % g.w + 0.5, Math.floor(this.hover / g.w) + 0.5];
+      const err = summonError(r, this.summoning, this.hover);
+      ov.lineStyle(2, err ? COLOR.bad : COLOR.ok).strokeRect((cx - 0.5) * TILE + 2, (cy - 0.5) * TILE + 2, TILE - 4, TILE - 4);
+      if (UNITS[this.summoning].range > 1.01) ov.lineStyle(1, COLOR.path, 0.8).strokeCircle(cx * TILE, cy * TILE, UNITS[this.summoning].range * TILE);
+      this.msg.setText(err ?? '');
+    }
     let blocked = r.blocked;
     if (this.building && this.hover >= 0) {
       const cells = footprint(r, this.building, this.hover) ?? [this.hover];

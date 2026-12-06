@@ -21,7 +21,7 @@ export const UNIT_KINDS = Object.keys(UNITS) as UnitKind[];
 export const ROSTER_MAX = 3; // 편성 최대 3기 (rule 6)
 export const ENEMY_HIT = 0.04; // [ASSUMPTION] 막힌 적의 공격: 초당 자기 최대 HP의 4% — 후반일수록 유닛이 빨리 죽는다(Edge cases: 유닛은 초반 결정)
 const REVIVE = 0.6, REVIVE_STEP = 1.5; // 부활: 소환 비용의 60%, 같은 런에서 부활할 때마다 ×1.5 (rule 6d)
-const BLOCK_REACH = 0.6; // 타일. 적 중심이 유닛 중심에서 이 안에 들어오면 막힌다
+const BLOCK_REACH = 1.0; // 타일. 적 중심이 유닛 중심에서 이 안에 들어오면 막힌다
 const MELEE = 1.01; // 사거리 이하면 근접 — 비행을 못 친다
 const SPLASH_RADIUS = 1;
 

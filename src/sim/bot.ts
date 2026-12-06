@@ -5,6 +5,7 @@ import type { StageData } from './stage.ts';
 import { parseMap, type MapDef } from './map.ts';
 import { createRun, step, startWave, pick, resolveDice, type Run } from './run.ts';
 import type { Card } from './cards.ts';
+import { summon, summonCost, type UnitKind } from './units.ts';
 import { place, upgrade, upgradeCost, TOWERS, MAX_TIER, type TowerKind } from './towers.ts';
 
 export type Plan = [TowerKind, number, number][]; // [타워, x, y] 앵커(왼쪽 위) 타일 좌표
@@ -28,6 +29,11 @@ export const prefer = (order: string[]): DraftPolicy => (cards) => {
   cards.forEach((c, i) => c.options.forEach((o, j) => { const r = order.indexOf(o.key); if (r >= 0 && r < rank) { rank = r; best = [i, j]; } }));
   return best;
 };
+export const UNIT_PICK = prefer(['unit.damage', 'unit.rate', 'unit.crit', 'unit.range', 'tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
+export const MIXED_PICK = prefer(['tower.damage', 'unit.damage', 'tower.rate', 'unit.rate', 'tower.crit', 'unit.crit', 'tower.pierce', 'tower.range', 'unit.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
+// 유닛 배치: COUNTER_PLAN 타워 사이 레인 가운데 줄(y8)의 빈 칸 — 타워 사거리 안에서 적을 세운다
+export type UnitPlan = [UnitKind, number, number][];
+export const UNIT_PLAN: UnitPlan = [['shield', 22, 8], ['hero', 21, 8], ['archer', 23, 8]];
 export const TOWER_PICK = prefer(['tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
 
 // 대기 중인 선택을 전부 처리: 주사위 적군 강화 보상은 골드, 드래프트는 정책대로
@@ -58,7 +64,12 @@ function focus(run: Run): TowerKind {
   return best;
 }
 
-function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean) {
+function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean, units: UnitPlan = []) {
+  // 유닛 소환·부활이 먼저 (유닛 빌드는 유닛을 항상 세워 둔다)
+  for (const [kind, x, y] of units) {
+    if (run.units.find((u) => u.kind === kind)?.alive || run.gold < summonCost(run, kind)) continue;
+    summon(run, kind, y * run.grid.w + x);
+  }
   for (;;) {
     if (next.i < plan.length) {
       const [kind, x, y] = plan[next.i];
@@ -76,14 +87,14 @@ function spend(run: Run, plan: Plan, next: { i: number }, adaptive: boolean) {
   }
 }
 
-export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = false, draft?: DraftPolicy): { run: Run; log: WaveLog[] } {
-  const run = createRun(stage, parseMap(map), 1, { draft: !!draft, dice: !!draft }); // 드래프트 정책이 있으면 M2 전체 규칙(주사위 포함)
+export function playBot(stage: StageData, map: MapDef, plan: Plan, adaptive = false, draft?: DraftPolicy, units: UnitPlan = []): { run: Run; log: WaveLog[] } {
+  const run = createRun(stage, parseMap(map), 1, { draft: !!draft, dice: !!draft, roster: units.map(([k]) => k) }); // 드래프트 정책이 있으면 M2 전체 규칙(주사위 포함)
   const next = { i: 0 };
   const log: WaveLog[] = [];
   let leakedBefore = 0;
   while (run.phase !== 'won' && run.phase !== 'lost') {
     resolveAll(run, draft);
-    spend(run, plan, next, adaptive);
+    spend(run, plan, next, adaptive, units);
     if (run.phase === 'build') startWave(run); // 봇은 겹쳐 부르지 않는다 — 커브는 웨이브를 하나씩 받는 경로로 검증 (D-027)
     step(run);
     if ((run.phase as string) !== 'wave') { // step()이 phase를 바꾸는 걸 TS가 모른다
