@@ -145,6 +145,7 @@ export function fireTowers(run: Run, remaining: (e: Enemy) => number) {
           .sort((a, b) => (a.x - target.x) ** 2 + (a.y - target.y) ** 2 - ((b.x - target.x) ** 2 + (b.y - target.y) ** 2))
           .slice(0, d.splash)
       : [target];
+    run.shots.push({ from: t.kind, x: t.x, y: t.y, tx: target.x, ty: target.y });
     for (const e of hits) {
       e.hp -= damage(run, t, e);
       if (d.slow) e.slowLeft = SLOW_TIME;

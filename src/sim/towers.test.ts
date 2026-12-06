@@ -75,3 +75,18 @@ test('일자 벽으로 길을 끊는 설치는 거부 (레인 5줄 → 다섯 �
   // 지그재그 미로는 허용: 다음 열은 반대쪽을 비워 둔다
   for (let y = 7; y <= 10; y++) assert.equal(place(run, 'arrow', at(run, 17, y)), null);
 });
+
+test('사격 기록: 쏜 틱에만 남고 다음 틱에 비워진다', () => {
+  const run = newRun();
+  run.gold = 1e6;
+  place(run, 'arrow', at(run, 10, 8));
+  startWave(run);
+  let shot = null;
+  for (let i = 0; i < 2000 && !shot; i++) { step(run); shot = run.shots[0]; }
+  assert.ok(shot, '화살탑이 한 번은 쏜다');
+  assert.equal(shot.from, 'arrow');
+  assert.ok((shot.tx - shot.x) ** 2 + (shot.ty - shot.y) ** 2 <= 4 ** 2 + 1e-9);
+  const before = run.shots.length;
+  step(run);
+  assert.ok(run.shots.length <= before && !run.shots.includes(shot));
+});
