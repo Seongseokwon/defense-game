@@ -31,7 +31,8 @@ def normalize(src: pathlib.Path, size: int, colors: int) -> Image.Image:
 
     small = canvas.resize((size, size), Image.LANCZOS)    # 플랫 아트는 LANCZOS가 NEAREST보다 깨끗하다
     alpha = small.getchannel("A").point(lambda v: 255 if v >= OPAQUE_CUTOFF else 0)
-    out = small.convert("RGB").quantize(colors=colors, method=Image.MEDIANCUT).convert("RGBA")
+    # kmeans 보정: MEDIANCUT만 쓰면 이웃 색(주황·석재)의 중간색이 회색 면에 얼룩으로 흩어진다 (대포탑에서 확인)
+    out = small.convert("RGB").quantize(colors=colors, method=Image.MEDIANCUT, kmeans=3).convert("RGBA")
     out.putalpha(alpha)
 
     px = out.load()                                       # 투명 픽셀의 RGB를 통일해 헤일로 잔상을 없앤다
