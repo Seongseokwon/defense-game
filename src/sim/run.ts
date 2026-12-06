@@ -46,6 +46,9 @@ export type Pending =
   | { kind: 'draft'; wave: number; cards: Card[] }
   | { kind: 'dice'; wave: number; dice: [number, number]; buff?: Buff; outcome?: Outcome; reward: number }; // buff면 reward 골드 또는 카드 중 선택
 
+// 사격 1회: 쏜 위치 → 맞힌 위치(타일), from = 타워/유닛 종류
+export interface Shot { from: string; x: number; y: number; tx: number; ty: number }
+
 export interface Run {
   stage: StageData;
   grid: Grid;
@@ -74,6 +77,7 @@ export interface Run {
   freeUpgrades: number; // 주사위 9
   roster: UnitKind[]; // 편성 (최대 3기)
   units: Unit[]; // 한 번이라도 소환한 유닛 (죽어도 남는다 — 부활 비용 계산)
+  shots: Shot[]; // 이번 틱의 사격 (렌더링용 — 씬이 틱마다 읽는다, step 첫머리에서 비운다)
 }
 
 export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?: boolean; dice?: boolean; roster?: UnitKind[] } = {}): Run {
@@ -84,7 +88,7 @@ export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?
     dist: flowField(grid, blocked), nextId: 1, leaked: 0, rng: seed,
     seed, draft: opts.draft ?? false, pending: [], mods: emptyMods(), picks: 0,
     dice: opts.dice ?? false, enemySums: enemySums(seed), bombs: 0, freeUpgrades: 0,
-    roster: (opts.roster ?? []).slice(0, 3), units: [],
+    roster: (opts.roster ?? []).slice(0, 3), units: [], shots: [],
   };
 }
 
@@ -225,6 +229,7 @@ export function pick(run: Run, card: number, option = 0): string | null {
 
 // 1틱 진행.
 export function step(run: Run) {
+  run.shots.length = 0;
   if (run.phase === 'won' || run.phase === 'lost' || run.pending.length) return;
   run.tick++;
   if (run.phase === 'build') {

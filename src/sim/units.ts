@@ -94,6 +94,7 @@ export function fireUnits(run: Run, remaining: (e: Enemy) => number) {
     const hits = d.splash
       ? run.enemies.filter((e) => e.hp > 0 && (e.x - target.x) ** 2 + (e.y - target.y) ** 2 <= SPLASH_RADIUS ** 2).slice(0, d.splash)
       : [target];
+    run.shots.push({ from: u.kind, x: u.x, y: u.y, tx: target.x, ty: target.y });
     for (const e of hits) {
       const crit = m['unit.crit'] > 0 && random(run) < m['unit.crit'] / 100 ? 2 : 1;
       e.hp -= d.damage * (1 + m['unit.damage'] / 100) * (1 - e.armor * (1 - (d.armorPen ?? 0))) * crit;
