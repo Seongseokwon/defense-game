@@ -18,6 +18,7 @@ const SPRITES = import.meta.glob('../../assets/sprites/**/*.png', { eager: true,
 const PROJECTILE: Record<string, string> = { arrow: 'arrow', archer: 'arrow', pierce: 'bolt', frost: 'frost', antiair: 'rocket', cannon: 'cannonball', mage: 'magic' };
 const IMPACT: Record<string, string> = { frost: 'frost', cannon: 'explosion', mage: 'explosion' }; // 나머지는 hit
 const PROPS = ['bush', 'rock', 'shard', 'tree'];
+const PAUSED_ERR = '일시정지 중에는 설치할 수 없음';
 const TARGET_NAME = { first: '선두', last: '후미', strongest: '최강', weakest: '최약', closest: '최근접' } as const;
 const FEET = 12; // 스프라이트 하단(발)을 시뮬레이션 좌표보다 이만큼 아래에 둔다 (하단 중앙 앵커)
 const ENEMY_NAME: Record<string, string> = { grunt: '그런트', runner: '러너', swarm: '스웜', armored: '장갑', flying: '비행', boss: '보스' };
@@ -188,7 +189,7 @@ export default class PlayScene extends Phaser.Scene {
       this.targetBtns.push(b);
     });
     this.targetLabel = this.add.text(W - 8, 180, '', { ...FONT, fontSize: '14px' }).setOrigin(1, 0);
-    this.pauseText = this.add.text(W / 2, H / 2, ' 일시정지 — P 또는 버튼으로 계속 ', { ...FONT, fontSize: '22px', backgroundColor: '#1a1420' }).setOrigin(0.5).setVisible(false);
+    this.pauseText = this.add.text(W / 2, H / 2, ' 일시정지 — P 또는 버튼으로 계속 (설치·소환 불가) ', { ...FONT, fontSize: '22px', backgroundColor: '#1a1420' }).setOrigin(0.5).setVisible(false);
 
     const panel = this.panel(W / 2, H / 2, 360, 180);
     const title = this.add.text(W / 2, H / 2 - 50, '', { ...FONT, fontSize: '24px' }).setOrigin(0.5).setName('title');
@@ -293,6 +294,7 @@ export default class PlayScene extends Phaser.Scene {
 
   private onClick(cell: number) {
     if (cell < 0 || this.run.pending.length) return; // 드래프트 중엔 맵 클릭 무시
+    if (this.paused && (this.summoning || this.building)) { this.report(PAUSED_ERR); return; } // 정지 중 설치·소환 금지 (사용자 결정)
     if (this.summoning) { // 유닛 소환 (summon-units rule 6b): 슬롯을 고른 뒤 레인 칸 클릭
       if (!this.report(summon(this.run, this.summoning, cell))) this.summoning = null;
       return;
@@ -392,7 +394,7 @@ export default class PlayScene extends Phaser.Scene {
     // 배치 고스트 + 사거리 + 바뀔 경로 (build-hud rule 5)
     if (this.summoning && this.hover >= 0) {
       const [cx, cy] = [this.hover % g.w + 0.5, Math.floor(this.hover / g.w) + 0.5];
-      const err = summonError(r, this.summoning, this.hover);
+      const err = this.paused ? PAUSED_ERR : summonError(r, this.summoning, this.hover);
       ov.lineStyle(2, err ? COLOR.bad : COLOR.ok).strokeRect((cx - 0.5) * TILE + 2, (cy - 0.5) * TILE + 2, TILE - 4, TILE - 4);
       if (UNITS[this.summoning].range > 1.01) ov.lineStyle(1, COLOR.path, 0.8).strokeCircle(cx * TILE, cy * TILE, UNITS[this.summoning].range * TILE);
       this.msg.setText(err ?? '');
@@ -400,7 +402,7 @@ export default class PlayScene extends Phaser.Scene {
     let blocked = r.blocked;
     if (this.building && this.hover >= 0) {
       const cells = footprint(r, this.building, this.hover) ?? [this.hover];
-      const err = placeError(r, this.building, this.hover);
+      const err = this.paused ? PAUSED_ERR : placeError(r, this.building, this.hover);
       ov.fillStyle(err ? COLOR.bad : COLOR.ok, 0.45);
       for (const c of cells) ov.fillRect((c % g.w) * TILE, Math.floor(c / g.w) * TILE, TILE, TILE);
       const cx = cells.reduce((s, c) => s + (c % g.w) + 0.5, 0) / cells.length, cy = cells.reduce((s, c) => s + Math.floor(c / g.w) + 0.5, 0) / cells.length;
