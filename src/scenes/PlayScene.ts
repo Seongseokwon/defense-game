@@ -9,7 +9,7 @@ import { MAZE_PLAN } from '../sim/bot.ts';
 import { effectText, STAT_KEYS } from '../sim/cards.ts';
 import { BUFF_NAME, outcomeText, DICE_WAVES } from '../sim/dice.ts';
 import { UNITS, UNIT_KINDS, summon, summonCost, summonError, type UnitKind } from '../sim/units.ts';
-import { towerRange, TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, type TowerKind, type Tower } from '../sim/towers.ts';
+import { towerRange, TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, setTargeting, TARGETINGS, type TowerKind, type Tower } from '../sim/towers.ts';
 
 const TILE = 32;
 const COLOR = { wall: 0x3f3a34, lane: 0x8e867a, zone: 0x635c52, crystal: 0x4ad8d0, spawn: 0x8a4a7a, outline: 0x1a1420, path: 0xfff8e0, ok: 0x7ee07e, bad: 0xff5a5a, text: '#fff8e0' };
@@ -18,6 +18,8 @@ const SPRITES = import.meta.glob('../../assets/sprites/**/*.png', { eager: true,
 const PROJECTILE: Record<string, string> = { arrow: 'arrow', archer: 'arrow', pierce: 'bolt', frost: 'frost', antiair: 'rocket', cannon: 'cannonball', mage: 'magic' };
 const IMPACT: Record<string, string> = { frost: 'frost', cannon: 'explosion', mage: 'explosion' }; // 나머지는 hit
 const PROPS = ['bush', 'rock', 'shard', 'tree'];
+const PAUSED_ERR = '일시정지 중에는 설치할 수 없음';
+const TARGET_NAME = { first: '선두', last: '후미', strongest: '최강', weakest: '최약', closest: '최근접' } as const;
 const FEET = 12; // 스프라이트 하단(발)을 시뮬레이션 좌표보다 이만큼 아래에 둔다 (하단 중앙 앵커)
 const ENEMY_NAME: Record<string, string> = { grunt: '그런트', runner: '러너', swarm: '스웜', armored: '장갑', flying: '비행', boss: '보스' };
 const SPEEDS = [1, 1.5, 2, 3]; // 개발용 토글. 실제 해금 조건은 speed-tiers (D-006)
@@ -56,6 +58,10 @@ export default class PlayScene extends Phaser.Scene {
   private hudVals: Phaser.GameObjects.Text[] = [];
   private upIcon!: Phaser.GameObjects.Image;
   private sellIcon!: Phaser.GameObjects.Image;
+  private targetBtns: Phaser.GameObjects.Image[] = [];
+  private targetLabel!: Phaser.GameObjects.Text;
+  private paused = false;
+  private pauseText!: Phaser.GameObjects.Text;
   private badge!: Phaser.GameObjects.Text;
   private buildBtns: Phaser.GameObjects.Text[] = [];
   private upBtn!: Phaser.GameObjects.Text;
@@ -91,6 +97,8 @@ export default class PlayScene extends Phaser.Scene {
     this.towerSprites = new Map();
     this.unitSprites = new Map();
     this.hudVals = [];
+    this.targetBtns = [];
+    this.paused = false;
     this.hudAt = 0;
     this.draftUI = null;
     this.draftFor = null;
@@ -134,6 +142,12 @@ export default class PlayScene extends Phaser.Scene {
     this.hud = this.add.text(368, 8, '', FONT);
     this.add.image(W - 8, 0, 'ui/speed').setOrigin(1, 0).setInteractive({ useHandCursor: true })
       .on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.speed = (this.speed + 1) % SPEEDS.length; });
+    this.add.image(W - 46, 0, 'ui/pause').setOrigin(1, 0).setInteractive({ useHandCursor: true })
+      .on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.paused = !this.paused; });
+    // 탭이 안 보이면 자동 일시정지 (speed-tiers Edge cases). 게임 이벤트는 씬 재시작 뒤에도 남으므로 종료 때 뗀다
+    const autoPause = () => { this.paused = true; };
+    this.game.events.on(Phaser.Core.Events.HIDDEN, autoPause);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause));
     this.preview = this.add.text(8, 36, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
     // 이번 런의 적군 강화 합계 공개 (dice-wave rule 2, 5): 주사위 웨이브 5·10·15·20·25
     if (this.run.dice) {
@@ -162,12 +176,20 @@ export default class PlayScene extends Phaser.Scene {
     this.startBtn = this.add.image(W - 8, H - 4, 'ui/start').setOrigin(1, 1).setInteractive({ useHandCursor: true });
     this.startBtn.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); startWave(this.run); });
     this.badge = this.add.text(W - 84, H - 12, '', { ...FONT, fontSize: '20px' }).setOrigin(1, 1);
-    this.upBtn = this.button(W - 8, 48, '', () => this.selected && this.report(upgrade(this.run, this.selected.id))).setOrigin(1, 0);
-    this.sellBtn = this.button(W - 8, 84, '', () => {
+    this.upBtn = this.button(W - 8, 76, '', () => this.selected && this.report(upgrade(this.run, this.selected.id))).setOrigin(1, 0);
+    this.sellBtn = this.button(W - 8, 112, '', () => {
       if (this.selected && !this.report(sell(this.run, this.selected.id))) this.selected = null;
     }).setOrigin(1, 0);
-    this.upIcon = this.add.image(0, 44, 'ui/upgrade').setOrigin(1, 0);
-    this.sellIcon = this.add.image(0, 80, 'ui/sell').setOrigin(1, 0);
+    this.upIcon = this.add.image(0, 72, 'ui/upgrade').setOrigin(1, 0);
+    this.sellIcon = this.add.image(0, 108, 'ui/sell').setOrigin(1, 0);
+    // 타겟팅 선택 (build-hud rule 6, towers rule 4)
+    TARGETINGS.forEach((m, n) => {
+      const b = this.add.image(W - 8 - (TARGETINGS.length - 1 - n) * 36, 144, `ui/target-${m}`).setOrigin(1, 0).setInteractive({ useHandCursor: true });
+      b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); if (this.selected) setTargeting(this.run, this.selected.id, m); });
+      this.targetBtns.push(b);
+    });
+    this.targetLabel = this.add.text(W - 8, 180, '', { ...FONT, fontSize: '14px' }).setOrigin(1, 0);
+    this.pauseText = this.add.text(W / 2, H / 2, ' 일시정지 — P 또는 버튼으로 계속 (설치·소환 불가) ', { ...FONT, fontSize: '22px', backgroundColor: '#1a1420' }).setOrigin(0.5).setVisible(false);
 
     const panel = this.panel(W / 2, H / 2, 360, 180);
     const title = this.add.text(W / 2, H / 2 - 50, '', { ...FONT, fontSize: '24px' }).setOrigin(0.5).setName('title');
@@ -181,6 +203,7 @@ export default class PlayScene extends Phaser.Scene {
     TOWER_KINDS.forEach((k, n) => kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][n]}`, () => this.toggleBuild(k)));
     kb.on('keydown-ESC', () => { this.building = null; this.summoning = null; this.selected = null; });
     kb.on('keydown-SPACE', () => startWave(this.run));
+    kb.on('keydown-P', () => { this.paused = !this.paused; });
     kb.on('keydown-F', () => { this.speed = (this.speed + 1) % SPEEDS.length; });
     kb.on('keydown-B', () => this.report(useBomb(this.run)));
     kb.on('keydown-U', () => this.selected && this.report(upgrade(this.run, this.selected.id)));
@@ -271,6 +294,7 @@ export default class PlayScene extends Phaser.Scene {
 
   private onClick(cell: number) {
     if (cell < 0 || this.run.pending.length) return; // 드래프트 중엔 맵 클릭 무시
+    if (this.paused && (this.summoning || this.building)) { this.report(PAUSED_ERR); return; } // 정지 중 설치·소환 금지 (사용자 결정)
     if (this.summoning) { // 유닛 소환 (summon-units rule 6b): 슬롯을 고른 뒤 레인 칸 클릭
       if (!this.report(summon(this.run, this.summoning, cell))) this.summoning = null;
       return;
@@ -285,7 +309,7 @@ export default class PlayScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     // 고정 틱 누산기 (wave-economy rule 8). 탭 전환 후 몰아치기 방지로 0.25초 상한.
     // 배속은 게임 클럭 배수: 누산기에 더 많이 넣을 뿐 틱 길이는 그대로다.
-    this.acc = Math.min(this.acc + (delta / 1000) * SPEEDS[this.speed], 0.25 * SPEEDS[this.speed]);
+    if (!this.paused) this.acc = Math.min(this.acc + (delta / 1000) * SPEEDS[this.speed], 0.25 * SPEEDS[this.speed]); // 일시정지: 클럭 0 (설치·타겟팅 같은 명령은 받는다)
     while (this.acc >= TICK) {
       step(this.run);
       this.acc -= TICK;
@@ -370,7 +394,7 @@ export default class PlayScene extends Phaser.Scene {
     // 배치 고스트 + 사거리 + 바뀔 경로 (build-hud rule 5)
     if (this.summoning && this.hover >= 0) {
       const [cx, cy] = [this.hover % g.w + 0.5, Math.floor(this.hover / g.w) + 0.5];
-      const err = summonError(r, this.summoning, this.hover);
+      const err = this.paused ? PAUSED_ERR : summonError(r, this.summoning, this.hover);
       ov.lineStyle(2, err ? COLOR.bad : COLOR.ok).strokeRect((cx - 0.5) * TILE + 2, (cy - 0.5) * TILE + 2, TILE - 4, TILE - 4);
       if (UNITS[this.summoning].range > 1.01) ov.lineStyle(1, COLOR.path, 0.8).strokeCircle(cx * TILE, cy * TILE, UNITS[this.summoning].range * TILE);
       this.msg.setText(err ?? '');
@@ -378,7 +402,7 @@ export default class PlayScene extends Phaser.Scene {
     let blocked = r.blocked;
     if (this.building && this.hover >= 0) {
       const cells = footprint(r, this.building, this.hover) ?? [this.hover];
-      const err = placeError(r, this.building, this.hover);
+      const err = this.paused ? PAUSED_ERR : placeError(r, this.building, this.hover);
       ov.fillStyle(err ? COLOR.bad : COLOR.ok, 0.45);
       for (const c of cells) ov.fillRect((c % g.w) * TILE, Math.floor(c / g.w) * TILE, TILE, TILE);
       const cx = cells.reduce((s, c) => s + (c % g.w) + 0.5, 0) / cells.length, cy = cells.reduce((s, c) => s + Math.floor(c / g.w) + 0.5, 0) / cells.length;
@@ -395,6 +419,9 @@ export default class PlayScene extends Phaser.Scene {
     this.sellBtn.setVisible(!!s).setText(s ? `매각 +${sellValue(s)}` : '');
     this.upIcon.setVisible(!!s).setX(this.upBtn.x - this.upBtn.width - 2);
     this.sellIcon.setVisible(!!s).setX(this.sellBtn.x - this.sellBtn.width - 2);
+    this.targetBtns.forEach((b, n) => b.setVisible(!!s).setAlpha(s?.target === TARGETINGS[n] ? 1 : 0.4));
+    this.targetLabel.setVisible(!!s).setText(s ? `타겟: ${TARGET_NAME[s.target]}` : '');
+    this.pauseText.setVisible(this.paused && !this.run.pending.length);
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';

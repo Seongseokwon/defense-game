@@ -37,6 +37,10 @@ export const MAX_TIER = 3;
 const SELL_REFUND = 0.7;
 const SLOW_TIME = 1.0; // shortcut: 감속 지속시간은 문서에 없음, 1초 갱신형으로 둠. 빙결탑 튜닝 때 확정
 
+// 타겟팅 (towers rule 4, wave-economy rule 10). 기본 first
+export const TARGETINGS = ['first', 'last', 'strongest', 'weakest', 'closest'] as const;
+export type Targeting = (typeof TARGETINGS)[number];
+
 export interface Tower {
   id: number;
   kind: TowerKind;
@@ -46,6 +50,7 @@ export interface Tower {
   tier: number;
   spent: number;
   cooldown: number;
+  target: Targeting;
 }
 
 const isFlying = (e: Enemy) => e.type === 'flying';
@@ -84,7 +89,7 @@ export function place(run: Run, kind: TowerKind, anchor: number): string | null 
   for (const c of cells) run.blocked.add(c);
   run.dist = flowField(run.grid, run.blocked);
   run.towers.push({
-    id: run.nextId++, kind, cells, tier: 1, spent: TOWERS[kind].cost, cooldown: 0,
+    id: run.nextId++, kind, cells, tier: 1, spent: TOWERS[kind].cost, cooldown: 0, target: 'first',
     x: cs.reduce((s, c) => s + c[0], 0) / cs.length, y: cs.reduce((s, c) => s + c[1], 0) / cs.length,
   });
   return null;
@@ -128,7 +133,24 @@ const CRIT_MUL = 2; // 치명타 배율 고정 (card-draft Numbers)
 // 카드 사거리 보정 포함 사거리 (타일)
 export const towerRange = (run: Run, kind: TowerKind) => TOWERS[kind].range + run.mods['tower.range'];
 
-// 즉시 명중 (그레이박스: 투사체 비행 시간 없음). 기본 타겟팅 first, 대공탑은 비행 우선.
+// 타겟팅 변경 명령. 배속 중에도 가능 (rule 9)
+export function setTargeting(run: Run, id: number, target: Targeting): string | null {
+  const t = run.towers.find((t) => t.id === id);
+  if (!t) return '타워 없음';
+  t.target = target;
+  return null;
+}
+
+// 작을수록 우선. first = 목표까지 남은 거리가 가장 짧은 적
+const SCORE: Record<Targeting, (t: Tower, e: Enemy, remaining: (e: Enemy) => number) => number> = {
+  first: (_t, e, rem) => rem(e),
+  last: (_t, e, rem) => -rem(e),
+  strongest: (_t, e) => -e.hp,
+  weakest: (_t, e) => e.hp,
+  closest: (t, e) => (e.x - t.x) ** 2 + (e.y - t.y) ** 2,
+};
+
+// 즉시 명중 (그레이박스: 투사체 비행 시간 없음). 타워별 타겟팅, 대공탑은 비행 우선.
 export function fireTowers(run: Run, remaining: (e: Enemy) => number) {
   for (const t of run.towers) {
     t.cooldown -= TICK;
@@ -138,7 +160,8 @@ export function fireTowers(run: Run, remaining: (e: Enemy) => number) {
     const inRange = run.enemies.filter((e) => e.hp > 0 && (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= range * range);
     if (inRange.length === 0) { t.cooldown = 0; continue; }
     const pool = t.kind === 'antiair' && inRange.some(isFlying) ? inRange.filter(isFlying) : inRange;
-    const target = pool.reduce((a, b) => (remaining(b) < remaining(a) ? b : a));
+    const score = SCORE[t.target];
+    const target = pool.reduce((a, b) => (score(t, b, remaining) < score(t, a, remaining) ? b : a));
     const hits = d.splash
       ? run.enemies
           .filter((e) => e.hp > 0 && (e.x - target.x) ** 2 + (e.y - target.y) ** 2 <= (d.splashRadius ?? 0) ** 2)

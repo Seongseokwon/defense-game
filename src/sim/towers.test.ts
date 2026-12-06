@@ -5,7 +5,7 @@ import type { StageData } from './stage.ts';
 import { parseMap } from './map.ts';
 import { STAGE1_MAP } from './maps.ts';
 import { createRun, step, startWave, type Enemy } from './run.ts';
-import { place, placeError, upgrade, sell, upgradeCost, fireTowers } from './towers.ts';
+import { place, placeError, upgrade, sell, upgradeCost, fireTowers, setTargeting, type Targeting } from './towers.ts';
 
 const newRun = () => createRun(stage1 as StageData, parseMap(STAGE1_MAP));
 const at = (run: ReturnType<typeof newRun>, x: number, y: number) => y * run.grid.w + x; // 구역: y 7~9, x 3~26
@@ -89,4 +89,28 @@ test('사격 기록: 쏜 틱에만 남고 다음 틱에 비워진다', () => {
   const before = run.shots.length;
   step(run);
   assert.ok(run.shots.length <= before && !run.shots.includes(shot));
+});
+
+test('타겟팅 5종 (rule 4): 같은 적 3마리 중 누구를 쏘는가', () => {
+  const run = newRun();
+  run.gold = 1e6;
+  place(run, 'arrow', at(run, 10, 8));
+  const t = run.towers[0];
+  assert.equal(t.target, 'first');
+  // a: 가장 앞섬(목표까지 남은 거리 1) · HP 중간 / b: 가장 뒤 · HP 최대 / c: 타워 바로 옆 · HP 최소
+  const mk = (id: number, hp: number, x: number): Enemy => ({ id, type: 'grunt', hp, maxHp: 1000, armor: 0, speed: 0, bounty: 0, x, y: t.y, cell: 0, slowLeft: 0, prefY: 8, wave: 0, blockedBy: -1 });
+  const rem: Record<number, number> = { 1: 1, 2: 3, 3: 2 };
+  const shot = (mode: Targeting) => {
+    assert.equal(setTargeting(run, t.id, mode), null);
+    run.enemies = [mk(1, 500, t.x - 3), mk(2, 900, t.x + 3), mk(3, 100, t.x + 0.5)];
+    t.cooldown = 0;
+    fireTowers(run, (e) => rem[e.id]);
+    return run.enemies.find((e) => e.hp < [0, 500, 900, 100][e.id])!.id;
+  };
+  assert.equal(shot('first'), 1);
+  assert.equal(shot('last'), 2);
+  assert.equal(shot('strongest'), 2);
+  assert.equal(shot('weakest'), 3);
+  assert.equal(shot('closest'), 3);
+  assert.equal(setTargeting(run, 999, 'last'), '타워 없음');
 });
