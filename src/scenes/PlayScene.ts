@@ -21,7 +21,6 @@ const PROPS = ['bush', 'rock', 'shard', 'tree'];
 const PAUSED_ERR = '일시정지 중에는 설치할 수 없음';
 const TARGET_NAME = { first: '선두', last: '후미', strongest: '최강', weakest: '최약', closest: '최근접' } as const;
 const FEET = 12; // 스프라이트 하단(발)을 시뮬레이션 좌표보다 이만큼 아래에 둔다 (하단 중앙 앵커)
-const ENEMY_NAME: Record<string, string> = { grunt: '그런트', runner: '러너', swarm: '스웜', armored: '장갑', flying: '비행', boss: '보스' };
 const SPEEDS = [1, 1.5, 2, 3]; // 개발용 토글. 실제 해금 조건은 speed-tiers (D-006)
 // 패널 표시용 기본 DPS (카드 보정 제외, 티어마다 피해 ×5)
 const dpsOf = (k: TowerKind, tier: number) => Math.round(TOWERS[k].damage * TOWERS[k].rate * 5 ** (tier - 1));
@@ -61,6 +60,10 @@ export default class PlayScene extends Phaser.Scene {
   private targetBtns: Phaser.GameObjects.Image[] = [];
   private targetLabel!: Phaser.GameObjects.Text;
   private paused = false;
+  private crystal!: Phaser.GameObjects.Image;
+  private lastLives = 0;
+  private waveCard: Phaser.GameObjects.Container | null = null;
+  private waveCardFor = -1; // 지금 그린 프리뷰의 웨이브 번호
   private pauseText!: Phaser.GameObjects.Text;
   private badge!: Phaser.GameObjects.Text;
   private buildBtns: Phaser.GameObjects.Text[] = [];
@@ -99,6 +102,9 @@ export default class PlayScene extends Phaser.Scene {
     this.hudVals = [];
     this.targetBtns = [];
     this.paused = false;
+    this.lastLives = this.run.lives;
+    this.waveCard = null;
+    this.waveCardFor = -1;
     this.hudAt = 0;
     this.draftUI = null;
     this.draftFor = null;
@@ -124,7 +130,7 @@ export default class PlayScene extends Phaser.Scene {
     for (const i of g.zone) grid.strokeRect((i % g.w) * TILE, Math.floor(i / g.w) * TILE, TILE, TILE);
     // 96px 수정·포탈은 화면 밖으로 잘리지 않게 바깥 가장자리에 붙인다
     const goal = g.goals[0];
-    this.add.image((goal % g.w) * TILE, (Math.floor(goal / g.w) + 0.5) * TILE, 'env/crystal').setOrigin(0, 0.5);
+    this.crystal = this.add.image((goal % g.w) * TILE, (Math.floor(goal / g.w) + 0.5) * TILE, 'env/crystal').setOrigin(0, 0.5);
     this.add.image((g.spawn % g.w + 1) * TILE, (Math.floor(g.spawn / g.w) + 0.5) * TILE, 'env/portal').setOrigin(1, 0.5);
 
     this.world = this.add.layer();
@@ -267,6 +273,38 @@ export default class PlayScene extends Phaser.Scene {
     const f = this.add.image(x, y, `fx/${key}`);
     this.fxLayer.add(f);
     this.tweens.add({ targets: f, alpha: 0, y: y - 6, duration: 250, onComplete: () => f.destroy() });
+  }
+
+  // 라이프 손실 피드백 (build-hud rule 10): 숫자 흔들림 + 수정 번쩍임. 보스 리크(−5)는 더 크게 + 화면 흔들림
+  private hurt(lost: number) {
+    const big = lost >= 5, life = this.hudVals[0];
+    life.setText(`${this.run.lives}`).setColor('#ff5a5a');
+    this.tweens.add({ targets: life, x: { from: 42 + (big ? 10 : 5), to: 42 } /* 42 = 생명 값 기본 x. 연속 리크에도 제자리로 */, ease: 'Elastic.Out', duration: big ? 600 : 350, onComplete: () => { life.setColor(COLOR.text); } });
+    this.crystal.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    this.time.delayedCall(big ? 160 : 80, () => this.crystal.clearTint().setTintMode(Phaser.TintModes.MULTIPLY));
+    if (big) this.cameras.main.shake(250, 0.008);
+  }
+
+  // 다음 웨이브 프리뷰 (build-hud rule 2): 적 아이콘 × 마리 수, 새 타입 첫 등장·보스 강조, 주사위 웨이브 표시
+  private buildWaveCard(n: number) {
+    this.waveCard?.destroy();
+    this.waveCardFor = n;
+    const r = this.run, w = r.stage.waves[n];
+    if (!w) { this.waveCard = null; return; }
+    const counts = new Map<string, number>();
+    for (const g of w.groups) counts.set(g.type, (counts.get(g.type) ?? 0) + g.count);
+    const seen = new Set(r.stage.waves.slice(0, n).flatMap((v) => v.groups.map((g) => g.type)));
+    const label = this.add.text(12, 14, `다음 ${n + 1}${r.dice && DICE_WAVES.includes(n) ? '\n[주사위]' : ''}`, { ...FONT, fontSize: '14px' });
+    const items: Phaser.GameObjects.GameObject[] = [label];
+    let x = 12 + Math.max(56, label.width + 8);
+    for (const [type, count] of counts) {
+      items.push(this.add.image(x, 8, `enemies/${type}`).setOrigin(0, 0));
+      const tag = type === 'boss' ? 'BOSS' : !seen.has(type) ? 'NEW' : '';
+      if (tag) items.push(this.add.text(x, 2, tag, { ...FONT, fontSize: '12px', color: '#1a1420', backgroundColor: type === 'boss' ? '#ff5a5a' : '#ffd24a', padding: { x: 2, y: 0 } }));
+      items.push(this.add.text(x + 46, 36, `×${count}`, FONT));
+      x += 48 + 40;
+    }
+    this.waveCard = this.add.container(8, 68, [this.panel(x / 2, 32, x + 4, 64), ...items]);
   }
 
   private button(x: number, y: number, label: string, fn: () => unknown) {
@@ -443,9 +481,13 @@ export default class PlayScene extends Phaser.Scene {
     }
 
     // 다음에 부를 웨이브 구성 공개 (wave-economy rule 9)
-    const w = r.stage.waves[r.wave];
     const cards = STAT_KEYS.filter((k) => r.mods[k]).map((k) => effectText({ key: k, value: r.mods[k] })).join(' · ');
-    this.preview.setText((w ? `다음 웨이브 ${r.wave + 1}${r.dice && DICE_WAVES.includes(r.wave) ? ' [주사위]' : ''}: ` + w.groups.map((g) => `${ENEMY_NAME[g.type] ?? g.type} ${g.count}`).join(' · ') : '') + (cards ? `   |  카드 ${cards}` : '') + (r.bombs ? `   |  폭탄 ${r.bombs} (B)` : ''));
+    // START가 보이는 동안만 연다 — 사라진 5초 동안은 접힌다 (rule 2, wave-economy rule 9)
+    if (this.waveCardFor !== r.wave) this.buildWaveCard(r.wave);
+    this.waveCard?.setVisible(canStart(r) && !r.pending.length);
+    this.preview.setText([cards && `카드 ${cards}`, r.bombs && `폭탄 ${r.bombs} (B)`].filter(Boolean).join('   |  '));
+    if (r.lives < this.lastLives) this.hurt(this.lastLives - r.lives);
+    this.lastLives = r.lives;
 
     this.drawDraft();
 
