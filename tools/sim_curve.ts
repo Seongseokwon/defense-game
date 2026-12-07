@@ -6,8 +6,10 @@ import { simPressure, MAZE_PLAN, COUNTER_PLAN, ARROW_PLAN, TOWER_PICK } from '..
 import { STAGE_MAPS } from '../src/sim/maps.ts';
 
 const name = process.argv[2] ?? 'stage-1';
-const dir = process.argv[3] ?? new URL('../docs/data/', import.meta.url).pathname;
-const stage = JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8'));
+const file = process.argv[3]
+  ? `${process.argv[3]}/${name}.json`
+  : new URL(`../docs/data/${name}.json`, import.meta.url);
+const stage = JSON.parse(readFileSync(file, 'utf8'));
 const map = STAGE_MAPS[name];
 // [계획, 적응형 업그레이드, 드래프트]. 기준 빌드는 적응형 — 다음 웨이브에 모자란 카운터부터 올린다. 카드 0장이 기준(커브는 드래프트 없이 통과)
 // '+카드'는 타워 카드를 고른 같은 빌드 — 카드는 마진이라 후반 0.6 근처면 맞다 (D-029)
