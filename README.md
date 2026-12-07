@@ -11,11 +11,16 @@
 
 ## 현재 상태
 
-**M1 그레이박스 플레이 가능** (도형만). `npm install && npm run dev` → http://localhost:5173 · 조작: 1~5 타워 선택, 클릭 설치, 타워 클릭 후 U 업그레이드, Space START, F 배속(개발용), `?wave=30&gold=99999`로 후반 테스트. `npm test`로 시뮬레이션 코어·경로 차단·커브 완주 검사. M1 검증 결과는 [docs/playtests/m1-bot.md](docs/playtests/m1-bot.md).
+**M2 그레이박스 + 스프라이트 적용 중.** 드래프트·주사위·소환 유닛·HUD가 동작하고, 타워·적·유닛·투사체·이펙트·HUD는 실제 스프라이트로 그린다. M2 완료 조건 중 남은 것은 주사위 적군 강화 빈도 체감 플레이테스트다([GDD](docs/GDD.md) 0.19~0.22).
+
+`npm install && npm run dev` → http://localhost:5173 · 조작: 1~5 타워 선택, 클릭 설치, 타워 클릭 후 U 업그레이드, Space START, F 배속(개발용), P 일시정지, `?wave=30&gold=99999`로 후반 테스트, `?units=`로 편성, `?stage=2`로 2스테이지. `npm test`로 시뮬레이션 코어·경로 차단·커브 완주 검사. M1 검증 결과는 [docs/playtests/m1-bot.md](docs/playtests/m1-bot.md).
+
+**에셋:** 에셋 이슈 78개(#1 아래 카테고리 12개)를 **전부 생성·검수했다(2026-12-07)**. 게임용 스프라이트 90장(`assets/sprites/`), AI 생성 원본(`assets/source/`), 마케팅 키 아트·앱 아이콘(`assets/marketing/`). 카드·도감·주사위 스프라이트는 아직 화면에 연결하지 않았다. 규칙과 파이프라인은 [art-direction-brief](assets/art-direction-brief.md).
 
 | | |
 |---|---|
 | [docs/GDD.md](docs/GDD.md) | 기획서 — 필러, 코어 루프, 피처 인덱스, 마일스톤, 결정 로그 |
+| [assets/art-direction-brief.md](assets/art-direction-brief.md) | 아트 디렉션 — 팔레트, 아웃라인 공식, 정규화·검수 파이프라인, 에셋 현황 |
 | [docs/features/wave-economy/design.md](docs/features/wave-economy/design.md) | 30웨이브 HP/골드 커브, 라이프, 리크, 배속 |
 | [docs/features/card-draft/design.md](docs/features/card-draft/design.md) | 카드 드래프트 — 대상별 가산 스택 + 상한 + 조합 스페셜 + 도감 |
 | [docs/features/dice-wave/design.md](docs/features/dice-wave/design.md) | 주사위 웨이브 — 양방향(적군 강화 포함) 유계 테이블 |
@@ -34,9 +39,8 @@
 | [docs/features/endless-mode/design.md](docs/features/endless-mode/design.md) | 무제한 모드 — 바운티 1.095, 이론적 벽 59웨이브 |
 | [docs/data/stage-1.json](docs/data/stage-1.json) · [stage-2.json](docs/data/stage-2.json) | 밸런스 수치의 단일 소스 (`tools/gen_waves.py`가 생성) |
 
-다음 단계는 **M1 그레이박스**: 도형만으로 30웨이브를 끝까지 플레이할 수 있게 만들고,
-동시 적 130마리(웨이브 2개 동시 진행, D-027)의 모바일 브라우저 성능을 실측한다.
-→ 아이폰 3x에서 동시 94마리(1스테이지 최대) 60fps. 측정: `npm run dev -- --host` 후 폰에서 `?stress=1`.
+다음 단계: M2 남은 조건(주사위 빈도 플레이테스트), 카드 드래프트·도감·주사위 패널에 스프라이트 연결, 그다음 M3(콘텐츠와 밸런스).
+모바일 성능은 M1에서 실측했다 — 아이폰 3x에서 동시 94마리(1스테이지 최대) 60fps. 측정: `npm run dev -- --host` 후 폰에서 `?stress=1`.
 
 ## 밸런스 검증
 
