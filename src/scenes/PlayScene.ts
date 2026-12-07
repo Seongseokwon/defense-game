@@ -95,6 +95,7 @@ export default class PlayScene extends Phaser.Scene {
   private comboUI: Phaser.GameObjects.Container | null = null;
   private meta = emptyMeta();
   private seenCompletions = 0;
+  private runDiscoveries = new Set<ComboId>();
   private comboNotifications: Completion[] = [];
   private pendingDiscoveries: Completion[] = [];
   private savingMeta = false;
@@ -145,6 +146,7 @@ export default class PlayScene extends Phaser.Scene {
     this.menuUI = null;
     this.comboUI = null;
     this.seenCompletions = 0;
+    this.runDiscoveries = new Set();
     this.comboNotifications = [];
     this.paused = false;
     this.lastLives = this.run.lives;
@@ -228,7 +230,8 @@ export default class PlayScene extends Phaser.Scene {
       this.menuUI?.setScale(this.nativeScale);
       this.comboUI?.setScale(this.nativeScale);
       this.bomb.setScale(this.nativeScale);
-      for (const ui of [this.draftUI, this.menuUI, this.comboUI, this.bomb]) {
+      this.results?.setScale(this.nativeScale);
+      for (const ui of [this.draftUI, this.menuUI, this.comboUI, this.bomb, this.results]) {
         if (ui) sharpenOverlayText(ui, this.nativeScale);
       }
       this.hudSprites.forEach((sprite) => sprite.setScale(this.nativeScale));
@@ -273,13 +276,22 @@ export default class PlayScene extends Phaser.Scene {
     });
     this.targetLabel = this.add.text(W - 8, 180, '', { ...FONT, fontSize: '14px' }).setOrigin(1, 0);
 
-    const panel = this.panel(W / 2, H / 2, 360, 180);
-    const title = this.add.text(W / 2, H / 2 - 50, '', { ...FONT, fontSize: '24px' }).setOrigin(0.5).setName('title');
-    const again = this.add.text(W / 2, H / 2 + 40, ' 다시 하기 ', { ...BTN, fontSize: '20px', backgroundColor: '#ffd24a' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    again.on('pointerdown', () => this.scene.restart({ skipTitle: true }));
-    const codex = this.button(W / 2 + 78, H / 2 + 40, '', () => this.openCodex()).setOrigin(0, 0.5);
-    this.results = this.add.container(0, 0, [panel, title, again, codex]).setVisible(false);
-    codex.setName('results-codex');
+    const panel = this.panel(0, 0, 600, 330);
+    const title = this.add.text(0, -140, '', { ...FONT, fontSize: '22px' }).setOrigin(0.5).setName('title');
+    const summary = (x: number, name: string) => this.add.text(x, -94, '', {
+      ...FONT, fontSize: '12px', lineSpacing: 0,
+    }).setName(name);
+    const cards = summary(-284, 'results-cards');
+    const combos = summary(18, 'results-combos');
+    const reward = this.add.text(0, 118, '', { ...FONT, fontSize: '14px', color: '#ffd24a' }).setOrigin(0.5).setName('results-reward');
+    const again = this.button(-90, 146, '다시 하기', () => this.scene.restart({ skipTitle: true })).setOrigin(0.5);
+    const codex = this.button(90, 146, '', () => this.openCodex()).setOrigin(0.5).setName('results-codex');
+    this.results = this.add.container(W / 2, H / 2, [panel, title,
+      this.add.text(-284, -117, '선택 카드 · 누적 효과', { ...FONT, fontSize: '15px' }),
+      this.add.text(18, -117, '이번 런 완성 조합', { ...FONT, fontSize: '15px' }),
+      cards, combos, reward, again, codex,
+    ]).setScale(this.nativeScale).setDepth(35).setVisible(false);
+    sharpenOverlayText(this.results, this.nativeScale);
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { this.hover = this.cellAt(p); });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(this.cellAt(p)));
@@ -447,8 +459,14 @@ export default class PlayScene extends Phaser.Scene {
     if (this.savingMeta) return;
     this.savingMeta = true;
     const batch = this.pendingDiscoveries.slice();
+    const discoveries = this.runDiscoveries;
+    const currentRun = this.run;
     try {
-      this.meta = await saveDiscoveries(batch);
+      const saved = await saveDiscoveries(batch);
+      this.meta = saved.meta;
+      for (const id of saved.awarded) {
+        if (batch.some((completion) => completion.id === id && currentRun.completions.includes(completion))) discoveries.add(id);
+      }
       this.pendingDiscoveries.splice(0, batch.length);
       this.saveError = false;
     } catch {
@@ -768,9 +786,19 @@ export default class PlayScene extends Phaser.Scene {
     (this.results.getByName('results-codex') as Phaser.GameObjects.Text).setText(`도감 ${this.discoveryCount()}/${COMBOS.length}`);
 
     const over = r.phase === 'won' || r.phase === 'lost';
-    if (over && !this.results.visible) {
-      (this.results.getByName('title') as Phaser.GameObjects.Text).setText(r.phase === 'won' ? `30웨이브 클리어! ♥ ${r.lives}` : `패배 — 웨이브 ${r.wave}`);
-      this.results.setVisible(true);
+    this.results.setVisible(over);
+    if (over) {
+      const text = (name: string, value: string) => (this.results.getByName(name) as Phaser.GameObjects.Text).setText(value);
+      text('title', r.phase === 'won' ? `30웨이브 클리어! ♥ ${r.lives}` : `패배 — 웨이브 ${r.wave}`);
+      const selected = STAT_KEYS.filter((key) => r.ingredients[key] || r.mods[key]);
+      text('results-cards', selected.length
+        ? selected.map((key) => `${effectText({ key, value: r.mods[key] }).replace('(원거리)', '')} · ${r.ingredients[key] ?? 0}★`).join('\n')
+        : r.picks ? `카드 ${r.picks}장 · 누적 능력치 없음` : '선택한 카드 없음');
+      text('results-combos', r.completions.length
+        ? r.completions.map(({ id, wave }) => `${COMBOS.find((combo) => combo.id === id)!.name} · W${wave}${this.runDiscoveries.has(id) ? ' · 신규' : ''}`).join('\n')
+        : '완성한 조합 없음');
+      text('results-reward', this.saveError ? '도감 저장 실패 · 도감을 열어 재시도' : this.savingMeta || this.pendingDiscoveries.length
+        ? '발견 보상 저장 중…' : this.runDiscoveries.size ? `신규 발견 ${this.runDiscoveries.size}개 · 획득 소환석 +${this.runDiscoveries.size * 100}` : '신규 발견 없음 · 획득 소환석 +0');
     }
   }
 }

@@ -29,13 +29,14 @@ function openMeta(): Promise<IDBDatabase> {
 
 // A single read/write transaction preserves discoveries from overlapping saves,
 // including another tab recording the same combo before this write commits.
-export async function saveDiscoveries(completed: readonly Completion[] = []): Promise<Meta> {
+export async function saveDiscoveries(completed: readonly Completion[] = []): Promise<{ meta: Meta; awarded: ComboId[] }> {
   const db = await openMeta();
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, completed.length ? 'readwrite' : 'readonly');
       const store = tx.objectStore(STORE);
       let result: Meta;
+      const awarded: ComboId[] = [];
       const get = store.get(KEY);
       get.onsuccess = () => {
         try {
@@ -44,6 +45,7 @@ export async function saveDiscoveries(completed: readonly Completion[] = []): Pr
             if (result.discoveries[id] || !COMBOS.some((combo) => combo.id === id)) continue;
             result.discoveries[id] = { date: new Date().toISOString(), wave };
             result.summonStones += 100;
+            awarded.push(id);
           }
           if (completed.length) store.put(JSON.stringify(result), KEY);
         } catch (error) {
@@ -51,7 +53,7 @@ export async function saveDiscoveries(completed: readonly Completion[] = []): Pr
           tx.abort();
         }
       };
-      tx.oncomplete = () => resolve(result);
+      tx.oncomplete = () => resolve({ meta: result, awarded });
       tx.onabort = () => reject(tx.error ?? new Error('Meta transaction aborted'));
     });
   } finally {
