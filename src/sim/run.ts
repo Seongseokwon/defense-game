@@ -1,6 +1,7 @@
 // 런 상태와 고정 틱 시뮬레이션. Phaser 의존 없음 (D-004). 좌표 단위는 타일.
 import type { StageData, EnemyGroup } from './stage.ts';
 import { type Grid, flowField, neighbors, cellCenter } from './map.ts';
+import { recordIngredient, type Ingredients, type Completion } from './combinations.ts';
 import { rngStep } from './rng.ts';
 import { type Tower, fireTowers } from './towers.ts';
 import { type Card, type Mods, emptyMods, drawCards, streamFor, apply, DRAFT_TAG } from './cards.ts';
@@ -71,6 +72,8 @@ export interface Run {
   pending: Pending[];
   mods: Mods; // 카드 누적 효과
   picks: number;
+  ingredients: Ingredients;
+  completions: Completion[];
   dice: boolean; // false면 주사위 없음 (커브 검증용)
   enemySums: Record<number, Buff>; // 이번 런의 적군 강화 합계 (dice-wave rule 2, 런 시작 시 공개)
   bombs: number; // 주사위 11
@@ -86,7 +89,7 @@ export function createRun(stage: StageData, grid: Grid, seed = 1, opts: { draft?
     stage, grid, tick: 0, gold: stage.start_gold, lives: START_LIVES, wave: 0, phase: 'build',
     buildLeft: BUILD_TIME, active: [], enemies: [], blocked, towers: [],
     dist: flowField(grid, blocked), nextId: 1, leaked: 0, rng: seed,
-    seed, draft: opts.draft ?? false, pending: [], mods: emptyMods(), picks: 0,
+    seed, draft: opts.draft ?? false, pending: [], mods: emptyMods(), picks: 0, ingredients: {}, completions: [],
     dice: opts.dice ?? false, enemySums: enemySums(seed), bombs: 0, freeUpgrades: 0,
     roster: (opts.roster ?? []).slice(0, 3), units: [], shots: [],
   };
@@ -222,6 +225,7 @@ export function pick(run: Run, card: number, option = 0): string | null {
   if (!e) return '없는 카드';
   run.gold += apply(run.mods, e);
   if (e.key === 'common.shield') run.lives += e.value;
+  if (e.key !== 'gold.now') recordIngredient(run.ingredients, run.completions, e.key, p.wave + 1);
   run.picks++;
   run.pending.shift();
   return null;

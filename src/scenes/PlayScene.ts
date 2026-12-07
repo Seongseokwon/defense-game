@@ -6,6 +6,9 @@ import { parseMap, flowField, pathFrom } from '../sim/map.ts';
 import { STAGE_MAPS } from '../sim/maps.ts';
 import { createRun, step, startWave, canStart, pick, resolveDice, useBomb, type Pending, type Shot, type Enemy, TICK, BUILD_TIME, START_COOLDOWN, type Run } from '../sim/run.ts';
 import { MAZE_PLAN } from '../sim/bot.ts';
+import { COMBOS, comboVisibility, type ComboId, type Completion } from '../sim/combinations.ts';
+import { emptyMeta, saveDiscoveries } from '../save/meta.ts';
+import { codexContents } from './codexOverlay.ts';
 import { effectText, STAT_KEYS, type Effect } from '../sim/cards.ts';
 import { BUFF_NAME, outcomeText, DICE_WAVES, type Buff } from '../sim/dice.ts';
 import { UNITS, UNIT_KINDS, summon, summonCost, summonError, type UnitKind } from '../sim/units.ts';
@@ -18,21 +21,6 @@ const SPRITES = import.meta.glob('../../assets/sprites/**/*.png', { eager: true,
 const PROJECTILE: Record<string, string> = { arrow: 'arrow', archer: 'arrow', pierce: 'bolt', frost: 'frost', antiair: 'rocket', cannon: 'cannonball', mage: 'magic' };
 const IMPACT: Record<string, string> = { frost: 'frost', cannon: 'explosion', mage: 'explosion' }; // 나머지는 hit
 const PROPS = ['bush', 'rock', 'shard', 'tree'];
-// 카드 스프라이트 매핑 (#97). 능력치 키 뒷부분 -> stat 아이콘(48px), 앞부분 -> class 배지(32px)
-const STAT_ICON: Record<string, string> = { damage: 'atk', rate: 'aspd', range: 'range', crit: 'crit', pierce: 'pierce', gold: 'goldgain', slow: 'slow', shield: 'shield', now: 'goldgain' };
-const CLASS_ICON: Record<string, string> = { tower: 'tower', unit: 'unit', common: 'common', gold: 'common' }; // gold.now = 즉시 골드
-const iconOf = (e: Effect) => `cards/stat-${STAT_ICON[e.key.split('.')[1]]}`;
-const classOf = (e: Effect) => `cards/class-${CLASS_ICON[e.key.split('.')[0]]}`;
-const BUFF_ICON: Record<Buff, string> = { hp: 'heavy', speed: 'charge', count: 'reinforce' };
-// 카드 프레임 192×256. 등급마다 cream 칸 위치가 다르다 — [x0, y0, x1, y1], 프레임 왼쪽 위 기준 (#58 검수 수치)
-const CARD_W = 192, CARD_H = 256;
-const FRAMES = {
-  common: { icon: [39, 31, 153, 144], text: [23, 166, 169, 224] },
-  rare: { icon: [37, 33, 155, 148], text: [18, 181, 174, 226] },
-  epic: { icon: [44, 58, 148, 158], text: [24, 172, 168, 219] },
-} as const;
-// shortcut: sim에 레어도가 없어 전부 common. Card가 레어도를 들고 오면 c.rarity로 고른다 (card-draft rule 6)
-const CARD_RARITY: keyof typeof FRAMES = 'common';
 const PAUSED_ERR = '일시정지 중에는 설치할 수 없음';
 const TARGET_NAME = { first: '선두', last: '후미', strongest: '최강', weakest: '최약', closest: '최근접' } as const;
 const FEET = 12; // 스프라이트 하단(발)을 시뮬레이션 좌표보다 이만큼 아래에 둔다 (하단 중앙 앵커)
@@ -41,6 +29,19 @@ const SPEEDS = [1, 1.5, 2, 3]; // 개발용 토글. 실제 해금 조건은 spee
 const dpsOf = (k: TowerKind, tier: number) => Math.round(TOWERS[k].damage * TOWERS[k].rate * 5 ** (tier - 1));
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: COLOR.text };
 const BTN = { ...FONT, color: '#1a1420', backgroundColor: '#cdd4dc', padding: { x: 6, y: 4 } };
+const CARD_FRAMES = {
+  common: { icon: [39, 31, 153, 144], text: [23, 166, 169, 224] },
+  rare: { icon: [37, 33, 155, 148], text: [18, 181, 174, 226] },
+  epic: { icon: [44, 58, 148, 158], text: [24, 172, 168, 219] },
+} as const;
+const CARD_STATS: Record<Effect['key'], string> = {
+  'tower.damage': 'atk', 'tower.rate': 'aspd', 'tower.range': 'range', 'tower.crit': 'crit', 'tower.pierce': 'pierce',
+  'unit.damage': 'atk', 'unit.rate': 'aspd', 'unit.range': 'range', 'unit.crit': 'crit', 'unit.pierce': 'pierce',
+  'common.gold': 'goldgain', 'common.slow': 'slow', 'common.shield': 'shield', 'gold.now': 'goldgain',
+};
+const DICE_BUFF: Record<Buff, string> = { hp: 'heavy', speed: 'charge', count: 'reinforce' };
+type Sprite = Phaser.GameObjects.Image;
+
 
 // 스프라이트로 그린다. 규칙은 src/sim에 두고 이 씬은 입력을 sim 명령으로 바꾸고 상태를 그리기만 한다 (D-004).
 export default class PlayScene extends Phaser.Scene {
@@ -49,9 +50,12 @@ export default class PlayScene extends Phaser.Scene {
   private stageName = 'stage-1';
   private stress: { peak: number; minFps: number; t: number } | null = null; // ?stress: M4 성능 측정
   private speed = 0;
+  private bomb!: Phaser.GameObjects.Container;
+  private bombCount!: Phaser.GameObjects.Text;
+  private hudSprites: Sprite[] = [];
+  private enemyBuffHud!: Phaser.GameObjects.Container;
+  private nativeScale = 1;
   private preview!: Phaser.GameObjects.Text;
-  private bombIcon!: Phaser.GameObjects.Image;
-  private bombText!: Phaser.GameObjects.Text;
   private results!: Phaser.GameObjects.Container;
   private building: TowerKind | null = null;
   private summoning: UnitKind | null = null;
@@ -77,11 +81,21 @@ export default class PlayScene extends Phaser.Scene {
   private targetBtns: Phaser.GameObjects.Image[] = [];
   private targetLabel!: Phaser.GameObjects.Text;
   private paused = false;
+  private titleOpen = false;
+  private codexOpen = false;
+  private codexSelected: ComboId | null = null;
+  private menuUI: Phaser.GameObjects.Container | null = null;
+  private comboUI: Phaser.GameObjects.Container | null = null;
+  private meta = emptyMeta();
+  private seenCompletions = 0;
+  private comboNotifications: Completion[] = [];
+  private pendingDiscoveries: Completion[] = [];
+  private savingMeta = false;
+  private saveError = false;
   private crystal!: Phaser.GameObjects.Image;
   private lastLives = 0;
   private waveCard: Phaser.GameObjects.Container | null = null;
   private waveCardFor = -1; // 지금 그린 프리뷰의 웨이브 번호
-  private pauseText!: Phaser.GameObjects.Text;
   private badge!: Phaser.GameObjects.Text;
   private buildBtns: Phaser.GameObjects.Text[] = [];
   private upBtn!: Phaser.GameObjects.Text;
@@ -91,7 +105,7 @@ export default class PlayScene extends Phaser.Scene {
     super('play');
   }
 
-  init() {
+  init(data: { skipTitle?: boolean } = {}) {
     // 개발용: ?stage=2 스테이지 선택, ?wave=30&gold=99999 후반 웨이브 바로 테스트 (M4 성능 기준: 29·30웨이브 동시 130마리 — 29웨이브에서 5초 뒤 START)
     const q = new URLSearchParams(location.search);
     this.stageName = q.get('stage') === '2' ? 'stage-2' : 'stage-1';
@@ -118,18 +132,26 @@ export default class PlayScene extends Phaser.Scene {
     this.unitSprites = new Map();
     this.hudVals = [];
     this.targetBtns = [];
+    this.titleOpen = !q.size && !data.skipTitle;
+    this.codexOpen = false;
+    this.codexSelected = null;
+    this.menuUI = null;
+    this.comboUI = null;
+    this.seenCompletions = 0;
+    this.comboNotifications = [];
     this.paused = false;
     this.lastLives = this.run.lives;
     this.waveCard = null;
     this.waveCardFor = -1;
     this.hudAt = 0;
+    this.hudSprites = [];
     this.draftUI = null;
     this.draftFor = null;
   }
 
   preload() {
     for (const [path, url] of Object.entries(SPRITES)) {
-      const key = path.replace(/^.*\/sprites\/|-\d+(x\d+)?\.png$/g, ''); // -48.png, -192x256.png
+      const key = path.replace(/^.*\/sprites\/|-\d+(?:x\d+)?\.png$/g, '');
       if (!this.textures.exists(key)) this.load.image(key, url); // 재시작 때 preload가 다시 돈다
     }
   }
@@ -166,27 +188,45 @@ export default class PlayScene extends Phaser.Scene {
     this.add.image(W - 8, 0, 'ui/speed').setOrigin(1, 0).setInteractive({ useHandCursor: true })
       .on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.speed = (this.speed + 1) % SPEEDS.length; });
     this.add.image(W - 46, 0, 'ui/pause').setOrigin(1, 0).setInteractive({ useHandCursor: true })
-      .on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.paused = !this.paused; });
+      .on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.togglePause(); });
     // 탭이 안 보이면 자동 일시정지 (speed-tiers Edge cases). 게임 이벤트는 씬 재시작 뒤에도 남으므로 종료 때 뗀다
-    const autoPause = () => { this.paused = true; };
+    const autoPause = () => { if (!this.titleOpen) this.setPaused(true); };
     this.game.events.on(Phaser.Core.Events.HIDDEN, autoPause);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause));
-    // y 36~68 띠: 폭탄(왼쪽) · 카드 보정 · 적군 강화 합계(오른쪽). 가운데는 msg(W/2, 40)가 지나가므로 비워 둔다
-    this.bombIcon = this.add.image(8, 36, 'dice/bomb').setOrigin(0, 0); // 폭탄 보유 (주사위 11 보상, B로 사용)
-    this.bombText = this.add.text(44, 52, '', { ...FONT, fontSize: '14px' }).setOrigin(0, 0.5);
-    this.preview = this.add.text(112, 36, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
-    // 이번 런의 적군 강화 합계 공개 (dice-wave rule 2, 5): 주사위 웨이브 5·10·15·20·25. 나머지 합계는 내 쪽 보너스
+    this.preview = this.add.text(8, 36, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
+    // 이번 런에서 적군 강화가 발동하는 주사위 합계.
+    this.enemyBuffHud = this.add.container(0, 0);
     if (this.run.dice) {
-      const label = this.add.text(0, 16, '주사위 적군 강화', { ...FONT, fontSize: '14px', color: '#ff8a7a' }).setOrigin(0, 0.5);
-      const row: Phaser.GameObjects.GameObject[] = [label];
-      let x = label.width + 10;
-      for (const [sum, b] of Object.entries(this.run.enemySums)) {
-        row.push(this.add.text(x, 16, sum, { ...FONT, color: '#ff8a7a' }).setOrigin(0, 0.5), this.add.image(x + 24, 0, `dice/buff-${BUFF_ICON[b]}`).setOrigin(0, 0));
-        x += 62;
-      }
-      this.add.container(W - 8 - x, 36, row);
+      this.enemyBuffHud.add(this.add.text(8, 62, '적군 강화 합계', { ...FONT, fontSize: '14px', color: '#ff8a7a' }));
+      Object.entries(this.run.enemySums).forEach(([sum, buff], index) => {
+        const x = 126 + index * 80;
+        const label = this.add.text(x, 60, sum, FONT).setOrigin(1, 0);
+        const icon = this.add.image(x + 26, 68, `dice/buff-${DICE_BUFF[buff]}`).setName(BUFF_NAME[buff]);
+        this.enemyBuffHud.add([label, icon]);
+        this.hudSprites.push(icon);
+      });
     }
-    this.msg = this.add.text(W / 2, 40, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
+    const bombIcon = this.add.image(0, 0, 'dice/bomb').setInteractive({ useHandCursor: true });
+    bombIcon.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
+      ev.stopPropagation();
+      this.report(useBomb(this.run));
+    });
+    this.bombCount = this.add.text(20, 0, '', FONT).setOrigin(0, 0.5);
+    this.bomb = this.add.container(W - 118, 55, [bombIcon, this.bombCount]).setVisible(false);
+    const resizeOverlay = () => {
+      // FIT scales the canvas. Counter-scale from the displayed width so PNGs retain their CSS-pixel size.
+      this.nativeScale = W / this.scale.displaySize.width;
+      this.draftUI?.setScale(this.nativeScale);
+      this.menuUI?.setScale(this.nativeScale);
+      this.comboUI?.setScale(this.nativeScale);
+      this.bomb.setScale(this.nativeScale);
+      this.hudSprites.forEach((sprite) => sprite.setScale(this.nativeScale));
+      this.waveCardFor = -1;
+    };
+    this.scale.on(Phaser.Scale.Events.RESIZE, resizeOverlay);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, resizeOverlay));
+    resizeOverlay();
+    this.msg = this.add.text(W / 2, 32, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
 
     // 하단: 건설 메뉴 (build-hud rule 1)
     TOWER_KINDS.forEach((k, n) => {
@@ -221,24 +261,38 @@ export default class PlayScene extends Phaser.Scene {
       this.targetBtns.push(b);
     });
     this.targetLabel = this.add.text(W - 8, 180, '', { ...FONT, fontSize: '14px' }).setOrigin(1, 0);
-    this.pauseText = this.add.text(W / 2, H / 2, ' 일시정지 — P 또는 버튼으로 계속 (설치·소환 불가) ', { ...FONT, fontSize: '22px', backgroundColor: '#1a1420' }).setOrigin(0.5).setVisible(false);
 
     const panel = this.panel(W / 2, H / 2, 360, 180);
     const title = this.add.text(W / 2, H / 2 - 50, '', { ...FONT, fontSize: '24px' }).setOrigin(0.5).setName('title');
     const again = this.add.text(W / 2, H / 2 + 40, ' 다시 하기 ', { ...BTN, fontSize: '20px', backgroundColor: '#ffd24a' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    again.on('pointerdown', () => this.scene.restart());
-    this.results = this.add.container(0, 0, [panel, title, again]).setVisible(false);
+    again.on('pointerdown', () => this.scene.restart({ skipTitle: true }));
+    const codex = this.button(W / 2 + 78, H / 2 + 40, '', () => this.openCodex()).setOrigin(0, 0.5);
+    this.results = this.add.container(0, 0, [panel, title, again, codex]).setVisible(false);
+    codex.setName('results-codex');
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { this.hover = this.cellAt(p); });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(this.cellAt(p)));
     const kb = this.input.keyboard!;
     TOWER_KINDS.forEach((k, n) => kb.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'][n]}`, () => this.toggleBuild(k)));
-    kb.on('keydown-ESC', () => { this.building = null; this.summoning = null; this.selected = null; });
-    kb.on('keydown-SPACE', () => startWave(this.run));
-    kb.on('keydown-P', () => { this.paused = !this.paused; });
+    kb.on('keydown-ESC', () => {
+      if (this.codexOpen) this.closeCodex();
+      else if (this.paused) this.setPaused(false);
+      else { this.building = null; this.summoning = null; this.selected = null; }
+    });
+    kb.on('keydown-C', () => {
+      if (this.codexOpen) this.closeCodex();
+      else if (this.titleOpen || this.paused || this.results.visible) this.openCodex();
+    });
+    kb.on('keydown-SPACE', () => {
+      if (this.titleOpen && !this.codexOpen) this.begin();
+      else if (!this.menuUI) startWave(this.run);
+    });
+    kb.on('keydown-P', () => { this.togglePause(); });
     kb.on('keydown-F', () => { this.speed = (this.speed + 1) % SPEEDS.length; });
-    kb.on('keydown-B', () => this.report(useBomb(this.run)));
-    kb.on('keydown-U', () => this.selected && this.report(upgrade(this.run, this.selected.id)));
+    kb.on('keydown-B', () => { if (!this.menuUI) this.report(useBomb(this.run)); });
+    kb.on('keydown-U', () => !this.menuUI && this.selected && this.report(upgrade(this.run, this.selected.id)));
+    this.drawMenu();
+    this.persistDiscoveries();
   }
 
   // 드래프트 패널 (card-draft rule 1, 7, 4b). 열려 있는 동안 시뮬레이션은 멈춰 있다(rule 8)
@@ -248,48 +302,176 @@ export default class PlayScene extends Phaser.Scene {
     this.draftUI?.destroy();
     this.draftUI = null;
     this.draftFor = p;
+    this.enemyBuffHud.setVisible(p?.kind !== 'draft');
     if (!p) return;
     const W = this.scale.width, H = this.scale.height;
-    const items: Phaser.GameObjects.GameObject[] = [this.add.rectangle(W / 2, H / 2, W, H, COLOR.outline, 0.55).setInteractive()]; // 아래 클릭 막기
-    const title = (t: string, y = H / 2 - 120) => items.push(this.add.text(W / 2, y, t, { ...FONT, fontSize: '22px' }).setOrigin(0.5));
-    if (p.kind === 'dice') { // dice-wave: 굴린 결과를 보여 주고 확인/보상 선택
-      title(`주사위 — 웨이브 ${p.wave + 1}`);
-      p.dice.forEach((d, j) => items.push(this.add.image(W / 2 - 83 + j * 104, H / 2 - 60, `dice/face-${d}`).setScale(2))); // 48px 눈 두 장을 2배로
-      items.push(this.add.text(W / 2 + 81, H / 2 - 60, `= ${p.dice[0] + p.dice[1]}`, { ...FONT, fontSize: '28px' }).setOrigin(0, 0.5));
+    const items: Phaser.GameObjects.GameObject[] = [
+      this.add.rectangle(0, 0, W * 4, H * 4, COLOR.outline, 0.7).setInteractive(),
+    ];
+    const title = (text: string, y: number) => items.push(this.add.text(0, y, text, { ...FONT, fontSize: '22px' }).setOrigin(0.5));
+    if (p.kind === 'dice') {
+      title(`주사위 — 웨이브 ${p.wave + 1}`, -133);
+      p.dice.forEach((face, index) => items.push(this.add.image(-112 + index * 106, -59, `dice/face-${face}`).setScale(2)));
+      items.push(this.add.text(86, -59, `= ${p.dice[0] + p.dice[1]}`, { ...FONT, fontSize: '28px' }).setOrigin(0.5));
       if (p.buff) {
-        const t = this.add.text(W / 2, H / 2, `적군 강화: ${BUFF_NAME[p.buff]}`, { ...FONT, color: '#ff8a7a' }).setOrigin(0.5);
-        items.push(this.add.image(W / 2 - t.width / 2 - 20, H / 2, `dice/buff-${BUFF_ICON[p.buff]}`), t);
-        items.push(this.button(W / 2 - 90, H / 2 + 60, ` 골드 +${p.reward} `, () => resolveDice(this.run, 'gold')).setOrigin(0.5));
-        items.push(this.button(W / 2 + 90, H / 2 + 60, ' 카드 1장 ', () => resolveDice(this.run, 'card')).setOrigin(0.5));
+        items.push(this.add.image(-122, 16, `dice/buff-${DICE_BUFF[p.buff]}`));
+        items.push(this.add.text(-100, 16, `적군 강화: ${BUFF_NAME[p.buff]}`, { ...FONT, color: '#ff8a7a' }).setOrigin(0, 0.5));
+        items.push(this.button(-90, 68, ` 골드 +${p.reward} `, () => resolveDice(this.run, 'gold')).setOrigin(0.5));
+        items.push(this.button(90, 68, ' 카드 1장 ', () => resolveDice(this.run, 'card')).setOrigin(0.5));
       } else {
-        items.push(this.add.text(W / 2, H / 2, p.outcome ? outcomeText(p.outcome) : '', { ...FONT, color: '#7ee07e' }).setOrigin(0.5));
-        items.push(this.button(W / 2, H / 2 + 60, ' 확인 ', () => resolveDice(this.run)).setOrigin(0.5));
+        if (p.outcome?.kind === 'bomb') items.push(this.add.image(-170, 16, 'dice/bomb'));
+        items.push(this.add.text(0, 16, p.outcome ? outcomeText(p.outcome) : '', { ...FONT, color: '#7ee07e' }).setOrigin(0.5));
+        items.push(this.button(0, 68, ' 확인 ', () => resolveDice(this.run)).setOrigin(0.5));
       }
-      this.draftUI = this.add.container(0, 0, items);
-      return;
-    }
-    title(`웨이브 ${p.wave + 1} — 카드 1장 선택`, H / 2 - 150);
-    // 카드 = 프레임(192×256 1배) + stat 아이콘 + class 배지 + 효과 글자. 스프라이트는 축소하지 않는다 (art-direction-brief)
-    const f = FRAMES[CARD_RARITY], mid = (lo: number, hi: number) => Math.round((lo + hi) / 2);
-    p.cards.forEach((c, i) => {
-      const L = Math.round(W / 2 + (i - 1) * (CARD_W + 38) - CARD_W / 2), T = Math.round((H - CARD_H) / 2); // 3장 = 652px, 960 안에 들어간다
-      const frame = this.add.image(L, T, `cards/frame-${CARD_RARITY}`).setOrigin(0, 0);
-      items.push(frame);
-      // 클래스 배지는 왼쪽 위. 택1에 클래스가 섞이면(unit.rate + tower.rate) 두 개
-      [...new Set(c.options.map(classOf))].forEach((k, j) => items.push(this.add.image(L + 6 + j * 34, T + 6, k).setOrigin(0, 0)));
-      const n = c.options.length, scale = n > 1 ? 1 : 2, tw = (f.text[2] - f.text[0] - (n - 1) * 6) / n;
-      const onPick = (j: number) => (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); pick(this.run, i, j); };
-      if (n > 1) items.push(this.add.text(L + CARD_W / 2, T + CARD_H + 6, '택1', { ...FONT, fontSize: '14px', color: '#ffd24a' }).setOrigin(0.5, 0));
-      else frame.setInteractive({ useHandCursor: true }).on('pointerdown', onPick(0)); // 단일 카드는 프레임 어디나
-      c.options.forEach((o, j) => { // 택1은 아이콘·글자를 나란히 두고 각각 고른다 (rule 4b)
-        const off = j - (n - 1) / 2;
-        const icon = this.add.image(L + mid(f.icon[0], f.icon[2]) + Math.round(off * (48 * scale + 10)), T + mid(f.icon[1], f.icon[3]), iconOf(o)).setScale(scale);
-        icon.setInteractive({ useHandCursor: true }).on('pointerdown', onPick(j));
-        items.push(icon, this.add.text(L + mid(f.text[0], f.text[2]) + Math.round(off * (tw + 6)), T + mid(f.text[1], f.text[3]), effectText(o),
-          { ...FONT, fontSize: '14px', color: '#1a1420', align: 'center', wordWrap: { width: tw, useAdvancedWrap: true } }).setOrigin(0.5)); // cream 칸이라 글자는 어두운 색
+    } else {
+      const hint = COMBOS.find((combo) => comboVisibility(combo, this.run.ingredients, !!this.meta.discoveries[combo.id]) === 'hint');
+      if (hint) items.push(this.add.text(0, 146, `${hint.family} 계열 조합이 가까워졌습니다.`, { ...FONT, color: '#ffd24a' }).setOrigin(0.5));
+      title(`웨이브 ${p.wave + 1} — 카드 1장 선택`, -153);
+      p.cards.forEach((card, index) => {
+        const x = (index - (p.cards.length - 1) / 2) * 204;
+        items.push(...this.draftCard(x, -128, card.options, 'common', (option) => {
+          if (this.run.pending[0] === p) pick(this.run, index, option);
+        }));
       });
+    }
+    this.draftUI = this.add.container(W / 2, H / 2, items).setScale(this.nativeScale).setDepth(20);
+  }
+
+  private draftCard(x: number, top: number, options: Effect[], rarity: keyof typeof CARD_FRAMES, choose: (index: number) => void) {
+    const { icon, text } = CARD_FRAMES[rarity];
+    const left = x - 96;
+    const items: Phaser.GameObjects.GameObject[] = [this.add.image(left, top, `cards/frame-${rarity}`).setOrigin(0)];
+    const split = options.length > 1;
+    const textX = left + (text[0] + text[2]) / 2;
+    const textY = top + (text[1] + text[3]) / 2;
+    const columnWidth = (text[2] - text[0]) / options.length;
+    if (split) items.push(this.add.rectangle(textX, textY, 1, 42, 0x8e867a, 0.65));
+    options.forEach((effect, index) => {
+      const labelX = textX + (index - (options.length - 1) / 2) * columnWidth;
+      const iconX = left + (icon[0] + icon[2]) / 2 + (split ? (index - 0.5) * 54 : 0);
+      const iconY = top + (icon[1] + icon[3]) / 2;
+      const group = effect.key.startsWith('tower.') ? 'tower' : effect.key.startsWith('unit.') ? 'unit' : 'common';
+      items.push(this.add.image(iconX, Math.round(iconY), `cards/stat-${CARD_STATS[effect.key]}`).setScale(split ? 1 : 2));
+      items.push(this.add.image(split ? left + 96 + (index - 0.5) * 128 : left + 32, top + 28, `cards/class-${group}`));
+      const label = effectText(effect).replace('(원거리)', '').replace(' +', '\n+');
+      const labelText = this.add.text(labelX, textY, label, {
+        fontFamily: 'Arial, sans-serif', fontSize: split ? '14px' : '15px',
+        color: '#1a1420', align: 'center', resolution: 2,
+        wordWrap: { width: Math.floor(columnWidth) - 8, useAdvancedWrap: true },
+      }).setOrigin(0.5);
+      labelText.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      items.push(labelText);
+      const hit = this.add.rectangle(x + (split ? (index - 0.5) * 86 : 0), top + 128, split ? 84 : 172, 232, 0xffd24a, 0);
+      hit.setStrokeStyle(2, 0xffd24a, 0).setInteractive({ useHandCursor: true })
+        .on('pointerover', () => hit.setStrokeStyle(2, 0xffd24a, 1))
+        .on('pointerout', () => hit.setStrokeStyle(2, 0xffd24a, 0))
+        .on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
+          ev.stopPropagation();
+          choose(index);
+        });
+      items.push(hit);
     });
-    this.draftUI = this.add.container(0, 0, items);
+    return items;
+  }
+
+  private discoveryCount() {
+    return COMBOS.filter(({ id }) => this.meta.discoveries[id]).length;
+  }
+
+  private begin() {
+    this.titleOpen = false;
+    this.drawMenu();
+  }
+
+  private togglePause() {
+    if (!this.titleOpen && !this.codexOpen) this.setPaused(!this.paused);
+  }
+
+  private setPaused(paused: boolean) {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    this.drawMenu();
+  }
+
+  private openCodex() {
+    if (this.saveError) void this.persistDiscoveries();
+    this.codexOpen = true;
+    this.codexSelected = null;
+    this.drawMenu();
+  }
+
+  private closeCodex() {
+    this.codexOpen = false;
+    this.drawMenu();
+  }
+
+  private drawMenu() {
+    this.menuUI?.destroy();
+    this.menuUI = null;
+    if (!this.titleOpen && !this.paused && !this.codexOpen) return;
+    const items: Phaser.GameObjects.GameObject[] = [
+      this.add.rectangle(0, 0, this.scale.width * 4, this.scale.height * 4, COLOR.outline, 0.75).setInteractive(),
+    ];
+    if (this.codexOpen) {
+      items.push(...codexContents(this, this.meta, this.titleOpen ? undefined : this.run.ingredients, this.codexSelected, (id) => {
+        this.codexSelected = id;
+        this.drawMenu();
+      }));
+      items.push(this.button(280, -155, '닫기 (Esc)', () => this.closeCodex()).setOrigin(1, 0));
+    } else {
+      const label = this.titleOpen ? 'Crystal Lane' : '일시정지';
+      const primary = this.titleOpen ? '런 시작' : '계속 (P)';
+      items.push(this.panel(0, 0, 360, 200));
+      items.push(this.add.text(0, -62, label, { ...FONT, fontSize: '28px' }).setOrigin(0.5));
+      items.push(this.button(0, 0, primary, () => this.titleOpen ? this.begin() : this.setPaused(false)).setOrigin(0.5));
+      items.push(this.button(0, 45, `조합 도감 ${this.discoveryCount()}/${COMBOS.length} (C)`, () => this.openCodex()).setOrigin(0.5));
+    }
+    if (this.saveError) items.push(this.add.text(0, 145, '도감 저장을 완료하지 못했습니다.', { ...FONT, color: '#ff8a7a' }).setOrigin(0.5));
+    this.menuUI = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setScale(this.nativeScale).setDepth(40);
+  }
+
+  private async persistDiscoveries() {
+    if (this.savingMeta) return;
+    this.savingMeta = true;
+    const batch = this.pendingDiscoveries.slice();
+    try {
+      this.meta = await saveDiscoveries(batch);
+      this.pendingDiscoveries.splice(0, batch.length);
+      this.saveError = false;
+    } catch {
+      this.saveError = true;
+      if (this.scene.isActive()) this.report('도감 저장을 완료하지 못했습니다.');
+      return;
+    } finally {
+      this.savingMeta = false;
+      if (this.scene.isActive() && this.menuUI) this.drawMenu();
+    }
+    if (this.pendingDiscoveries.length) void this.persistDiscoveries();
+  }
+
+  private showCompletions() {
+    if (this.run.completions.length > this.seenCompletions) {
+      const added = this.run.completions.slice(this.seenCompletions);
+      this.seenCompletions = this.run.completions.length;
+      this.comboNotifications.push(...added);
+      this.pendingDiscoveries.push(...added);
+      void this.persistDiscoveries();
+    }
+    if (this.comboUI || this.menuUI || this.run.pending.length) return;
+    const next = this.comboNotifications.shift();
+    if (!next) return;
+    const combo = COMBOS.find(({ id }) => id === next.id)!;
+    const emblem = this.add.image(0, -12, `codex/${combo.id}`).setScale(2);
+    const label = this.add.text(0, 67, `조합 완성 · ${combo.name}`, {
+      ...FONT, fontSize: '20px', backgroundColor: '#1a1420', padding: { x: 10, y: 5 },
+    }).setOrigin(0.5);
+    const popup = this.add.container(this.scale.width / 2, this.scale.height / 2, [emblem, label]).setScale(this.nativeScale).setDepth(30);
+    this.comboUI = popup;
+    this.tweens.add({ targets: emblem, scale: { from: 1, to: 2 }, duration: 200, ease: 'Back.Out' });
+    this.tweens.add({ targets: popup, alpha: 0, delay: 950, duration: 300, onComplete: () => {
+      popup.destroy();
+      this.comboUI = null;
+    } });
   }
 
   private panel(x: number, y: number, w: number, h: number) {
@@ -332,21 +514,24 @@ export default class PlayScene extends Phaser.Scene {
     const counts = new Map<string, number>();
     for (const g of w.groups) counts.set(g.type, (counts.get(g.type) ?? 0) + g.count);
     const seen = new Set(r.stage.waves.slice(0, n).flatMap((v) => v.groups.map((g) => g.type)));
-    const label = this.add.text(12, 24, `다음 ${n + 1}`, { ...FONT, fontSize: '14px' }).setOrigin(0, 0.5);
+    const height = Math.max(64, 56 * this.nativeScale);
+    const y = height / 2;
+    const label = this.add.text(12, y - 18, `다음 ${n + 1}`, { ...FONT, fontSize: '14px' });
     const items: Phaser.GameObjects.GameObject[] = [label];
     let x = 12 + Math.max(56, label.width + 8);
-    if (r.dice && DICE_WAVES.includes(n)) { // 주사위 웨이브 (dice-wave rule 1)
-      items.push(this.add.image(x, 8, 'dice/face-6').setOrigin(0, 0));
-      x += 56;
+    if (r.dice && DICE_WAVES.includes(n)) {
+      const die = this.add.image(x, y, 'dice/face-6').setOrigin(0, 0.5).setScale(this.nativeScale);
+      items.push(die);
+      x += 48 * this.nativeScale + 8;
     }
     for (const [type, count] of counts) {
-      items.push(this.add.image(x, 8, `enemies/${type}`).setOrigin(0, 0));
+      items.push(this.add.image(x, y - 24, `enemies/${type}`).setOrigin(0, 0));
       const tag = type === 'boss' ? 'BOSS' : !seen.has(type) ? 'NEW' : '';
-      if (tag) items.push(this.add.text(x, 2, tag, { ...FONT, fontSize: '12px', color: '#1a1420', backgroundColor: type === 'boss' ? '#ff5a5a' : '#ffd24a', padding: { x: 2, y: 0 } }));
-      items.push(this.add.text(x + 46, 36, `×${count}`, FONT));
+      if (tag) items.push(this.add.text(x, y - 30, tag, { ...FONT, fontSize: '12px', color: '#1a1420', backgroundColor: type === 'boss' ? '#ff5a5a' : '#ffd24a', padding: { x: 2, y: 0 } }));
+      items.push(this.add.text(x + 46, y + 4, `×${count}`, FONT));
       x += 48 + 40;
     }
-    this.waveCard = this.add.container(8, 68, [this.panel(x / 2, 32, x + 4, 64), ...items]);
+    this.waveCard = this.add.container(8, 68 + 18 * this.nativeScale, [this.panel(x / 2, y, x + 4, height), ...items]);
   }
 
   private button(x: number, y: number, label: string, fn: () => unknown) {
@@ -361,6 +546,7 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   private toggleBuild(k: TowerKind) {
+    if (this.menuUI) return;
     this.building = this.building === k ? null : k;
     this.summoning = null;
     this.selected = null;
@@ -373,7 +559,7 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   private onClick(cell: number) {
-    if (cell < 0 || this.run.pending.length) return; // 드래프트 중엔 맵 클릭 무시
+    if (cell < 0 || this.menuUI || this.run.pending.length) return; // 드래프트 중엔 맵 클릭 무시
     if (this.paused && (this.summoning || this.building)) { this.report(PAUSED_ERR); return; } // 정지 중 설치·소환 금지 (사용자 결정)
     if (this.summoning) { // 유닛 소환 (summon-units rule 6b): 슬롯을 고른 뒤 레인 칸 클릭
       if (!this.report(summon(this.run, this.summoning, cell))) this.summoning = null;
@@ -389,7 +575,7 @@ export default class PlayScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     // 고정 틱 누산기 (wave-economy rule 8). 탭 전환 후 몰아치기 방지로 0.25초 상한.
     // 배속은 게임 클럭 배수: 누산기에 더 많이 넣을 뿐 틱 길이는 그대로다.
-    if (!this.paused) this.acc = Math.min(this.acc + (delta / 1000) * SPEEDS[this.speed], 0.25 * SPEEDS[this.speed]); // 일시정지: 클럭 0 (설치·타겟팅 같은 명령은 받는다)
+    if (!this.titleOpen && !this.codexOpen && !this.paused) this.acc = Math.min(this.acc + (delta / 1000) * SPEEDS[this.speed], 0.25 * SPEEDS[this.speed]); // 일시정지: 클럭 0 (설치·타겟팅 같은 명령은 받는다)
     while (this.acc >= TICK) {
       step(this.run);
       this.acc -= TICK;
@@ -501,7 +687,6 @@ export default class PlayScene extends Phaser.Scene {
     this.sellIcon.setVisible(!!s).setX(this.sellBtn.x - this.sellBtn.width - 2);
     this.targetBtns.forEach((b, n) => b.setVisible(!!s).setAlpha(s?.target === TARGETINGS[n] ? 1 : 0.4));
     this.targetLabel.setVisible(!!s).setText(s ? `타겟: ${TARGET_NAME[s.target]}` : '');
-    this.pauseText.setVisible(this.paused && !this.run.pending.length);
     this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
@@ -528,12 +713,14 @@ export default class PlayScene extends Phaser.Scene {
     if (this.waveCardFor !== r.wave) this.buildWaveCard(r.wave);
     this.waveCard?.setVisible(canStart(r) && !r.pending.length);
     this.preview.setText(cards ? `카드 ${cards}` : '');
-    this.bombIcon.setVisible(r.bombs > 0);
-    this.bombText.setVisible(r.bombs > 0).setText(`×${r.bombs} (B)`);
+    this.bomb.setVisible(r.bombs > 0);
+    this.bombCount.setText(`${r.bombs} (B)`);
     if (r.lives < this.lastLives) this.hurt(this.lastLives - r.lives);
     this.lastLives = r.lives;
 
     this.drawDraft();
+    this.showCompletions();
+    (this.results.getByName('results-codex') as Phaser.GameObjects.Text).setText(`도감 ${this.discoveryCount()}/${COMBOS.length}`);
 
     const over = r.phase === 'won' || r.phase === 'lost';
     if (over && !this.results.visible) {

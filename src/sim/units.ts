@@ -97,7 +97,7 @@ export function fireUnits(run: Run, remaining: (e: Enemy) => number) {
     run.shots.push({ from: u.kind, x: u.x, y: u.y, tx: target.x, ty: target.y });
     for (const e of hits) {
       const crit = m['unit.crit'] > 0 && random(run) < m['unit.crit'] / 100 ? 2 : 1;
-      e.hp -= d.damage * (1 + m['unit.damage'] / 100) * (1 - e.armor * (1 - (d.armorPen ?? 0))) * crit;
+      e.hp -= d.damage * (1 + m['unit.damage'] / 100) * (1 - e.armor * (1 - (d.armorPen ?? 0) - m['unit.pierce'] / 100)) * crit;
     }
     u.cooldown += 1 / (d.rate * (1 + m['unit.rate'] / 100));
   });
