@@ -1,6 +1,6 @@
 # Crystal Lane (가제) — Game Design Document
 
-**Version:** 0.26 · **Updated:** 2026-12-07 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.27 · **Updated:** 2026-12-07 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 
@@ -49,7 +49,7 @@
 | Shop | designed | MVP | 재화 3종(골드·소환석·훈장) 구조의 home. 유닛·강화 판매, 훈장 환전 | [design](features/shop/design.md) |
 | Quests | designed | MVP | 일간 3 / 주간 5. 훈장 보상. 플레이 방식을 바꾸는 조건만 쓴다 | [design](features/quests/design.md) |
 | Leaderboards | designed | MVP | 주간 보드 2종(스테이지·무제한) + 티어 보상. 배속 중립, 시드 검증 | [design](features/leaderboards/design.md) |
-| Codex | designed | MVP | 조합 12개(타워 5 / 유닛 4 / 혼합 3). 칸은 공개·레시피는 발견까지 숨김(D-009). 첫 발견 시 변종 카드 + 소환석 100 | [design](features/codex/design.md) |
+| Codex | in progress | MVP | 조합 12개(타워 5 / 유닛 4 / 혼합 3). 칸은 공개·레시피는 발견까지 숨김(D-009). 첫 발견 시 변종 카드 + 소환석 100 | [design](features/codex/design.md) |
 | Speed tiers | designed | MVP | 1x 기본 / 1.5x 1스테이지 첫 클리어 / 2x 광고 버프 30분 / 3x 회원권 (D-006). 성능은 3x에서 잰다 | [design](features/speed-tiers/design.md) |
 | Enemies | designed | MVP | 6종: 그런트 / 러너 / 장갑 / 비행 / 스웜 / 보스. 각자 게으른 빌드 하나를 응징. 마리 수·바운티는 그대로, HP 쪽만 구성 | [design](features/enemies/design.md) |
 | Build HUD | designed | MVP | 상단 바, 다음 웨이브 프리뷰, START 링, 배치 모드(경로 미리보기·거부 이유), 타워 패널, 유닛 소환 바 | [design](features/build-hud/design.md) |
@@ -156,10 +156,11 @@
   - 카드 드래프트 × 웨이브 커브가 이 설계의 최대 밸런스 리스크. 커브는 드래프트 없이 통과하도록 튜닝했고(0 error), 중위 드래프트는 안전 마진으로 둔다 — 실제 플레이로만 검증 가능(M2)
   - 리워드 광고 네트워크 미정: 웹은 CrazyGames/Poki SDK vs AdSense, 앱은 AdMob. 광고 SDK 호출은 시뮬레이션 코어 밖에 둬서 교체 가능하게 유지
   - **30웨이브가 동시 적 66마리를 보낸다** ([wave-economy](features/wave-economy/design.md)의 `적 수` 참조). 모바일 브라우저 성능 상한이 여기서 결정되므로 M1 그레이박스에서 도형 66개 + 투사체로 먼저 측정해야 한다. 웨이브를 2개 겹치면(D-027) 29·30웨이브에서 최대 130마리까지 오르고, **M4 성능 기준은 이 130마리다** — M1에서 잰다. **M1 실측(아이폰, 3x): 1스테이지 최대 동시 94마리에서 60fps**(스프라이트 풀 렌더링 후, 이전 31fps) — [m1-bot](playtests/m1-bot.md). 중급 안드로이드는 미측정. 못 버티면 적 수 증가량을 줄이는 대신 HP 성장률을 올리고 커브를 다시 스윕한다
-  - 아트 방향은 확정됐다(D-015). 가로 레인 + 수정 구슬 실루엣은 키 아트를 120×80·240×160으로 줄여 읽히는 것까지 확인했다(#90 재생성본). **실제 웹 포털 CTR은 출시 전까지 미검증**이다
+  - 아트 방향은 확정됐다(D-015). 가로 레인 + 수정 구슬 실루엣은 키 아트를 120×80·240×160으로 줄여 읽히는 것까지 확인했다(#100 재생성본). **실제 웹 포털 CTR은 출시 전까지 미검증**이다
 
 ## Change log
 
+**0.27 (2026-12-07):** 문서 최신화 — #102 머지 반영. Codex 상태 in progress(판정·도감 화면·발견 저장 구현, 스페셜 효과·변종 카드 남음). art-direction-brief 에셋 현황과 Open questions 정리(#99 재정규화, #100 키 아트, #101 적응형 아이콘 해결). README 현재 상태·조작키 갱신.
 **0.26 (2026-12-07):** 조합 도감 연결(#98) — 조합 12종 판정(`src/sim/combinations.ts`), 도감 4×3 칸의 미발견·힌트(재료 과반)·발견 3상태, 조합 완성 팝업, 첫 발견 기록과 소환석 +100을 IndexedDB에 저장(`src/save/meta.ts`). 도감은 일시정지·타이틀·결과 화면에서 C로 연다. 전투 스페셜 효과와 변종 카드 풀은 후속. 초기 스프라이트 28장 고정 팔레트 재정규화(#99, 마법사는 유지), 키 아트 재생성(#100), Android 적응형 아이콘(#101).
 **0.25 (2026-12-07):** 카드·주사위 스프라이트 화면 연결(#97) — 드래프트 카드는 프레임 192×256 + stat 아이콘 + 선택지마다 class 배지, 택1은 카드를 두 열로 나눠 열마다 클릭 영역을 둔다(라벨 14px). 주사위는 눈 두 장(2배) + 합계, 적군 강화는 buff 아이콘, 다음 웨이브 프리뷰의 주사위 표시와 폭탄(클릭 또는 B)은 아이콘. 스프라이트는 1배 또는 정수 배율이고, Scale.FIT 배율을 `nativeScale`로 상쇄해 화면 크기와 관계없이 네이티브 크기로 그린다(축소 금지, art-direction-brief). 레어도는 sim에 아직 없어 frame-common 고정 — 프레임 좌표표는 PlayScene `CARD_FRAMES`, 카드 그리기는 `draftCard()`.
 **0.24 (2026-12-07):** Open questions 정리 — 배속 획득 조건(D-032: 1.5x 단계적 해금, 2x 30분·하루 3회, Steam 3x 포함), 메타 경제(D-033: 소환석 판매 불가, Steam 동일 그라인드, 유닛 가격 유지, 환전율 2, 랭킹 격차 1.8배), 런·밸런스 가정(D-034) 확정. 콘솔·Unity 전환은 검토 후 M4 착수 전까지 보류.

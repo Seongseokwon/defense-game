@@ -11,11 +11,11 @@
 
 ## 현재 상태
 
-**M2 그레이박스 + 스프라이트 적용 중.** 드래프트·주사위·소환 유닛·HUD가 동작하고, 타워·적·유닛·투사체·이펙트·HUD는 실제 스프라이트로 그린다. M2 완료 조건 중 남은 것은 주사위 적군 강화 빈도 체감 플레이테스트다([GDD](docs/GDD.md) 0.19~0.22).
+**M2 그레이박스 + 스프라이트 적용 완료.** 드래프트·주사위·소환 유닛·HUD·조합 도감이 동작하고, 화면의 모든 요소를 실제 스프라이트로 그린다. 조합 12종 판정과 도감(미발견·힌트·발견, 첫 발견 기록·소환석 보상 IndexedDB 저장)까지 연결했고, 조합 스페셜 효과와 변종 카드는 후속이다. M2 완료 조건 중 남은 것은 주사위 적군 강화 빈도 체감 플레이테스트다([GDD](docs/GDD.md) 0.19~0.26).
 
-`npm install && npm run dev` → http://localhost:5173 · 조작: 1~5 타워 선택, 클릭 설치, 타워 클릭 후 U 업그레이드, Space START, F 배속(개발용), P 일시정지, `?wave=30&gold=99999`로 후반 테스트, `?units=`로 편성, `?stage=2`로 2스테이지. `npm test`로 시뮬레이션 코어·경로 차단·커브 완주 검사. M1 검증 결과는 [docs/playtests/m1-bot.md](docs/playtests/m1-bot.md).
+`npm install && npm run dev` → http://localhost:5173 · 조작: 1~5 타워 선택, 클릭 설치, 타워 클릭 후 U 업그레이드, Space START, F 배속(개발용), P 일시정지, C 조합 도감(일시정지·타이틀·결과 화면), B 폭탄, `?wave=30&gold=99999`로 후반 테스트, `?units=`로 편성, `?stage=2`로 2스테이지. `npm test`로 시뮬레이션 코어·경로 차단·커브 완주 검사. M1 검증 결과는 [docs/playtests/m1-bot.md](docs/playtests/m1-bot.md).
 
-**에셋:** 에셋 이슈 78개(#1 아래 카테고리 12개)를 **전부 생성·검수했다(2026-12-07)**. 게임용 스프라이트 90장(`assets/sprites/`), AI 생성 원본(`assets/source/`), 마케팅 키 아트·앱 아이콘(`assets/marketing/`). 카드·도감·주사위 스프라이트는 아직 화면에 연결하지 않았다. 규칙과 파이프라인은 [art-direction-brief](assets/art-direction-brief.md).
+**에셋:** 에셋 이슈 78개(#1 아래 카테고리 12개)를 **전부 생성·검수했다(2026-12-07)**. 게임용 스프라이트 90장(`assets/sprites/`), AI 생성 원본(`assets/source/`), 마케팅 키 아트·앱 아이콘·Android 적응형 아이콘(`assets/marketing/`). 후속 작업 #96에서 카드·도감·주사위를 화면에 연결하고, 초기 스프라이트 28장을 고정 팔레트로 재정규화하고, 키 아트를 다시 만들었다. 규칙과 파이프라인은 [art-direction-brief](assets/art-direction-brief.md).
 
 | | |
 |---|---|
@@ -39,7 +39,7 @@
 | [docs/features/endless-mode/design.md](docs/features/endless-mode/design.md) | 무제한 모드 — 바운티 1.095, 이론적 벽 59웨이브 |
 | [docs/data/stage-1.json](docs/data/stage-1.json) · [stage-2.json](docs/data/stage-2.json) | 밸런스 수치의 단일 소스 (`tools/gen_waves.py`가 생성) |
 
-다음 단계: M2 남은 조건(주사위 빈도 플레이테스트), 카드 드래프트·도감·주사위 패널에 스프라이트 연결, 그다음 M3(콘텐츠와 밸런스).
+다음 단계: M2 남은 조건(주사위 빈도 플레이테스트), 그다음 M3(콘텐츠와 밸런스, 조합 스페셜 효과·변종 카드 포함).
 모바일 성능은 M1에서 실측했다 — 아이폰 3x에서 동시 94마리(1스테이지 최대) 60fps. 측정: `npm run dev -- --host` 후 폰에서 `?stress=1`.
 
 ## 밸런스 검증
