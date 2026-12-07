@@ -1,6 +1,7 @@
 // 타워 실효 효율 측정: 1티어 타워 1기 + 무한 HP 적 1종을 흘려 실제 피해/초/골드를 잰다(화살탑 vs 그런트 = 1.00).
 // node --experimental-strip-types tools/tower_eff.ts
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { parseMap } from '../src/sim/map.ts';
 import { STAGE_MAPS } from '../src/sim/maps.ts';
 import { createRun, step, startWave, TICK } from '../src/sim/run.ts';
@@ -28,7 +29,7 @@ export function efficiency(kind: TowerKind, type: string, seconds = 60): number 
   return dealt / seconds / TOWERS[kind].cost;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const base = efficiency('arrow', 'grunt');
   console.log('타워 \\ 적      ' + TYPES.map((t) => t.padEnd(9)).join(''));
   for (const k of TOWER_KINDS) console.log(TOWERS[k].name.padEnd(8) + TYPES.map((t) => (efficiency(k, t) / base).toFixed(2).padEnd(9)).join(''));
