@@ -1,6 +1,6 @@
 # Crystal Lane (가제) — Game Design Document
 
-**Version:** 0.24 · **Updated:** 2026-12-07 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
+**Version:** 0.25 · **Updated:** 2026-12-07 · [Features](#feature-index) · [Decisions](#decisions) · [Change log](#change-log)
 
 ## Summary
 
@@ -160,6 +160,7 @@
 
 ## Change log
 
+**0.25 (2026-12-07):** 카드·주사위 스프라이트 화면 연결(#97) — 드래프트 카드는 프레임 192×256 + stat 아이콘 + class 배지(택1은 아이콘 두 개를 각각 선택), 주사위는 눈 두 장 + 합계, 적군 강화는 buff 아이콘, 다음 웨이브 프리뷰의 주사위 표시와 폭탄 보유는 아이콘. 전부 1배 또는 정수 배율(축소 금지, art-direction-brief). 레어도는 sim에 아직 없어 frame-common 고정 — 프레임 좌표표는 PlayScene `FRAMES`에 있다.
 **0.24 (2026-12-07):** Open questions 정리 — 배속 획득 조건(D-032: 1.5x 단계적 해금, 2x 30분·하루 3회, Steam 3x 포함), 메타 경제(D-033: 소환석 판매 불가, Steam 동일 그라인드, 유닛 가격 유지, 환전율 2, 랭킹 격차 1.8배), 런·밸런스 가정(D-034) 확정. 콘솔·Unity 전환은 검토 후 M4 착수 전까지 보류.
 **0.23 (2026-12-07):** 에셋 생산 일단락 — 에셋 이슈 78개(카테고리 12개) 전부 생성·검수 완료. 재생성 2건(카드 실드 아이콘 #69: 원본 반투명 얼룩으로 생긴 투명 구멍, 키 아트 #90: 수정 구슬이 게임과 다른 다면체이고 화면의 63%가 빈 배경). 썸네일 가독성 리스크는 축소 이미지로 확인. 남은 아트 작업: 카드·도감·주사위 스프라이트 화면 연결, 초기 카테고리 32장 고정 팔레트 재정규화 여부(art-direction-brief Open questions).
 **0.22 (2026-12-06):** 다음 웨이브 프리뷰를 적 아이콘 × 마리 수 카드로(새 타입 첫 등장 NEW · 보스 BOSS 강조, 주사위 웨이브 표시, START가 사라진 5초 동안 접힘) — build-hud rule 2. 라이프 손실 피드백(숫자 흔들림 · 수정 번쩍임, 보스 리크는 화면 흔들림 추가) — rule 10. 주사위 아이콘은 에셋(#84) 전까지 텍스트.

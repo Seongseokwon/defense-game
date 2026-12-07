@@ -6,8 +6,8 @@ import { parseMap, flowField, pathFrom } from '../sim/map.ts';
 import { STAGE_MAPS } from '../sim/maps.ts';
 import { createRun, step, startWave, canStart, pick, resolveDice, useBomb, type Pending, type Shot, type Enemy, TICK, BUILD_TIME, START_COOLDOWN, type Run } from '../sim/run.ts';
 import { MAZE_PLAN } from '../sim/bot.ts';
-import { effectText, STAT_KEYS } from '../sim/cards.ts';
-import { BUFF_NAME, outcomeText, DICE_WAVES } from '../sim/dice.ts';
+import { effectText, STAT_KEYS, type Effect } from '../sim/cards.ts';
+import { BUFF_NAME, outcomeText, DICE_WAVES, type Buff } from '../sim/dice.ts';
 import { UNITS, UNIT_KINDS, summon, summonCost, summonError, type UnitKind } from '../sim/units.ts';
 import { towerRange, TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, setTargeting, TARGETINGS, type TowerKind, type Tower } from '../sim/towers.ts';
 
@@ -18,6 +18,21 @@ const SPRITES = import.meta.glob('../../assets/sprites/**/*.png', { eager: true,
 const PROJECTILE: Record<string, string> = { arrow: 'arrow', archer: 'arrow', pierce: 'bolt', frost: 'frost', antiair: 'rocket', cannon: 'cannonball', mage: 'magic' };
 const IMPACT: Record<string, string> = { frost: 'frost', cannon: 'explosion', mage: 'explosion' }; // 나머지는 hit
 const PROPS = ['bush', 'rock', 'shard', 'tree'];
+// 카드 스프라이트 매핑 (#97). 능력치 키 뒷부분 -> stat 아이콘(48px), 앞부분 -> class 배지(32px)
+const STAT_ICON: Record<string, string> = { damage: 'atk', rate: 'aspd', range: 'range', crit: 'crit', pierce: 'pierce', gold: 'goldgain', slow: 'slow', shield: 'shield', now: 'goldgain' };
+const CLASS_ICON: Record<string, string> = { tower: 'tower', unit: 'unit', common: 'common', gold: 'common' }; // gold.now = 즉시 골드
+const iconOf = (e: Effect) => `cards/stat-${STAT_ICON[e.key.split('.')[1]]}`;
+const classOf = (e: Effect) => `cards/class-${CLASS_ICON[e.key.split('.')[0]]}`;
+const BUFF_ICON: Record<Buff, string> = { hp: 'heavy', speed: 'charge', count: 'reinforce' };
+// 카드 프레임 192×256. 등급마다 cream 칸 위치가 다르다 — [x0, y0, x1, y1], 프레임 왼쪽 위 기준 (#58 검수 수치)
+const CARD_W = 192, CARD_H = 256;
+const FRAMES = {
+  common: { icon: [39, 31, 153, 144], text: [23, 166, 169, 224] },
+  rare: { icon: [37, 33, 155, 148], text: [18, 181, 174, 226] },
+  epic: { icon: [44, 58, 148, 158], text: [24, 172, 168, 219] },
+} as const;
+// shortcut: sim에 레어도가 없어 전부 common. Card가 레어도를 들고 오면 c.rarity로 고른다 (card-draft rule 6)
+const CARD_RARITY: keyof typeof FRAMES = 'common';
 const PAUSED_ERR = '일시정지 중에는 설치할 수 없음';
 const TARGET_NAME = { first: '선두', last: '후미', strongest: '최강', weakest: '최약', closest: '최근접' } as const;
 const FEET = 12; // 스프라이트 하단(발)을 시뮬레이션 좌표보다 이만큼 아래에 둔다 (하단 중앙 앵커)
@@ -35,6 +50,8 @@ export default class PlayScene extends Phaser.Scene {
   private stress: { peak: number; minFps: number; t: number } | null = null; // ?stress: M4 성능 측정
   private speed = 0;
   private preview!: Phaser.GameObjects.Text;
+  private bombIcon!: Phaser.GameObjects.Image;
+  private bombText!: Phaser.GameObjects.Text;
   private results!: Phaser.GameObjects.Container;
   private building: TowerKind | null = null;
   private summoning: UnitKind | null = null;
@@ -112,7 +129,7 @@ export default class PlayScene extends Phaser.Scene {
 
   preload() {
     for (const [path, url] of Object.entries(SPRITES)) {
-      const key = path.replace(/^.*\/sprites\/|-\d+\.png$/g, '');
+      const key = path.replace(/^.*\/sprites\/|-\d+(x\d+)?\.png$/g, ''); // -48.png, -192x256.png
       if (!this.textures.exists(key)) this.load.image(key, url); // 재시작 때 preload가 다시 돈다
     }
   }
@@ -154,11 +171,20 @@ export default class PlayScene extends Phaser.Scene {
     const autoPause = () => { this.paused = true; };
     this.game.events.on(Phaser.Core.Events.HIDDEN, autoPause);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause));
-    this.preview = this.add.text(8, 36, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
-    // 이번 런의 적군 강화 합계 공개 (dice-wave rule 2, 5): 주사위 웨이브 5·10·15·20·25
+    // y 36~68 띠: 폭탄(왼쪽) · 카드 보정 · 적군 강화 합계(오른쪽). 가운데는 msg(W/2, 40)가 지나가므로 비워 둔다
+    this.bombIcon = this.add.image(8, 36, 'dice/bomb').setOrigin(0, 0); // 폭탄 보유 (주사위 11 보상, B로 사용)
+    this.bombText = this.add.text(44, 52, '', { ...FONT, fontSize: '14px' }).setOrigin(0, 0.5);
+    this.preview = this.add.text(112, 36, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
+    // 이번 런의 적군 강화 합계 공개 (dice-wave rule 2, 5): 주사위 웨이브 5·10·15·20·25. 나머지 합계는 내 쪽 보너스
     if (this.run.dice) {
-      const sums = Object.entries(this.run.enemySums).map(([n, b]) => `${n} ${BUFF_NAME[b].split(' ')[0]}`).join(' · ');
-      this.add.text(8, 52, `주사위 적군 강화 합계: ${sums}  (나머지 합계는 내 쪽 보너스)`, { ...FONT, fontSize: '14px', color: '#ff8a7a' });
+      const label = this.add.text(0, 16, '주사위 적군 강화', { ...FONT, fontSize: '14px', color: '#ff8a7a' }).setOrigin(0, 0.5);
+      const row: Phaser.GameObjects.GameObject[] = [label];
+      let x = label.width + 10;
+      for (const [sum, b] of Object.entries(this.run.enemySums)) {
+        row.push(this.add.text(x, 16, sum, { ...FONT, color: '#ff8a7a' }).setOrigin(0, 0.5), this.add.image(x + 24, 0, `dice/buff-${BUFF_ICON[b]}`).setOrigin(0, 0));
+        x += 62;
+      }
+      this.add.container(W - 8 - x, 36, row);
     }
     this.msg = this.add.text(W / 2, 40, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
 
@@ -225,12 +251,14 @@ export default class PlayScene extends Phaser.Scene {
     if (!p) return;
     const W = this.scale.width, H = this.scale.height;
     const items: Phaser.GameObjects.GameObject[] = [this.add.rectangle(W / 2, H / 2, W, H, COLOR.outline, 0.55).setInteractive()]; // 아래 클릭 막기
-    const title = (t: string) => items.push(this.add.text(W / 2, H / 2 - 120, t, { ...FONT, fontSize: '22px' }).setOrigin(0.5));
+    const title = (t: string, y = H / 2 - 120) => items.push(this.add.text(W / 2, y, t, { ...FONT, fontSize: '22px' }).setOrigin(0.5));
     if (p.kind === 'dice') { // dice-wave: 굴린 결과를 보여 주고 확인/보상 선택
       title(`주사위 — 웨이브 ${p.wave + 1}`);
-      items.push(this.add.text(W / 2, H / 2 - 60, `[ ${p.dice[0]} ]  [ ${p.dice[1]} ]  =  ${p.dice[0] + p.dice[1]}`, { ...FONT, fontSize: '28px' }).setOrigin(0.5));
+      p.dice.forEach((d, j) => items.push(this.add.image(W / 2 - 83 + j * 104, H / 2 - 60, `dice/face-${d}`).setScale(2))); // 48px 눈 두 장을 2배로
+      items.push(this.add.text(W / 2 + 81, H / 2 - 60, `= ${p.dice[0] + p.dice[1]}`, { ...FONT, fontSize: '28px' }).setOrigin(0, 0.5));
       if (p.buff) {
-        items.push(this.add.text(W / 2, H / 2, `적군 강화: ${BUFF_NAME[p.buff]}`, { ...FONT, color: '#ff8a7a' }).setOrigin(0.5));
+        const t = this.add.text(W / 2, H / 2, `적군 강화: ${BUFF_NAME[p.buff]}`, { ...FONT, color: '#ff8a7a' }).setOrigin(0.5);
+        items.push(this.add.image(W / 2 - t.width / 2 - 20, H / 2, `dice/buff-${BUFF_ICON[p.buff]}`), t);
         items.push(this.button(W / 2 - 90, H / 2 + 60, ` 골드 +${p.reward} `, () => resolveDice(this.run, 'gold')).setOrigin(0.5));
         items.push(this.button(W / 2 + 90, H / 2 + 60, ' 카드 1장 ', () => resolveDice(this.run, 'card')).setOrigin(0.5));
       } else {
@@ -240,15 +268,25 @@ export default class PlayScene extends Phaser.Scene {
       this.draftUI = this.add.container(0, 0, items);
       return;
     }
-    title(`웨이브 ${p.wave + 1} — 카드 1장 선택`);
+    title(`웨이브 ${p.wave + 1} — 카드 1장 선택`, H / 2 - 150);
+    // 카드 = 프레임(192×256 1배) + stat 아이콘 + class 배지 + 효과 글자. 스프라이트는 축소하지 않는다 (art-direction-brief)
+    const f = FRAMES[CARD_RARITY], mid = (lo: number, hi: number) => Math.round((lo + hi) / 2);
     p.cards.forEach((c, i) => {
-      const x = W / 2 + (i - 1) * 230;
-      items.push(this.panel(x, H / 2, 210, 170));
-      items.push(this.add.text(x, H / 2 - 66, c.options.length > 1 ? '택1' : '', { ...FONT, color: '#ffd24a' }).setOrigin(0.5));
-      c.options.forEach((o, j) => {
-        const b = this.button(x, H / 2 - 20 + j * 56, ` ${effectText(o)} `, () => { pick(this.run, i, j); }).setOrigin(0.5);
-        items.push(b);
-        if (j === 0 && c.options.length > 1) items.push(this.add.text(x, H / 2 + 8, '또는', FONT).setOrigin(0.5));
+      const L = Math.round(W / 2 + (i - 1) * (CARD_W + 38) - CARD_W / 2), T = Math.round((H - CARD_H) / 2); // 3장 = 652px, 960 안에 들어간다
+      const frame = this.add.image(L, T, `cards/frame-${CARD_RARITY}`).setOrigin(0, 0);
+      items.push(frame);
+      // 클래스 배지는 왼쪽 위. 택1에 클래스가 섞이면(unit.rate + tower.rate) 두 개
+      [...new Set(c.options.map(classOf))].forEach((k, j) => items.push(this.add.image(L + 6 + j * 34, T + 6, k).setOrigin(0, 0)));
+      const n = c.options.length, scale = n > 1 ? 1 : 2, tw = (f.text[2] - f.text[0] - (n - 1) * 6) / n;
+      const onPick = (j: number) => (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); pick(this.run, i, j); };
+      if (n > 1) items.push(this.add.text(L + CARD_W / 2, T + CARD_H + 6, '택1', { ...FONT, fontSize: '14px', color: '#ffd24a' }).setOrigin(0.5, 0));
+      else frame.setInteractive({ useHandCursor: true }).on('pointerdown', onPick(0)); // 단일 카드는 프레임 어디나
+      c.options.forEach((o, j) => { // 택1은 아이콘·글자를 나란히 두고 각각 고른다 (rule 4b)
+        const off = j - (n - 1) / 2;
+        const icon = this.add.image(L + mid(f.icon[0], f.icon[2]) + Math.round(off * (48 * scale + 10)), T + mid(f.icon[1], f.icon[3]), iconOf(o)).setScale(scale);
+        icon.setInteractive({ useHandCursor: true }).on('pointerdown', onPick(j));
+        items.push(icon, this.add.text(L + mid(f.text[0], f.text[2]) + Math.round(off * (tw + 6)), T + mid(f.text[1], f.text[3]), effectText(o),
+          { ...FONT, fontSize: '14px', color: '#1a1420', align: 'center', wordWrap: { width: tw, useAdvancedWrap: true } }).setOrigin(0.5)); // cream 칸이라 글자는 어두운 색
       });
     });
     this.draftUI = this.add.container(0, 0, items);
@@ -294,9 +332,13 @@ export default class PlayScene extends Phaser.Scene {
     const counts = new Map<string, number>();
     for (const g of w.groups) counts.set(g.type, (counts.get(g.type) ?? 0) + g.count);
     const seen = new Set(r.stage.waves.slice(0, n).flatMap((v) => v.groups.map((g) => g.type)));
-    const label = this.add.text(12, 14, `다음 ${n + 1}${r.dice && DICE_WAVES.includes(n) ? '\n[주사위]' : ''}`, { ...FONT, fontSize: '14px' });
+    const label = this.add.text(12, 24, `다음 ${n + 1}`, { ...FONT, fontSize: '14px' }).setOrigin(0, 0.5);
     const items: Phaser.GameObjects.GameObject[] = [label];
     let x = 12 + Math.max(56, label.width + 8);
+    if (r.dice && DICE_WAVES.includes(n)) { // 주사위 웨이브 (dice-wave rule 1)
+      items.push(this.add.image(x, 8, 'dice/face-6').setOrigin(0, 0));
+      x += 56;
+    }
     for (const [type, count] of counts) {
       items.push(this.add.image(x, 8, `enemies/${type}`).setOrigin(0, 0));
       const tag = type === 'boss' ? 'BOSS' : !seen.has(type) ? 'NEW' : '';
@@ -485,7 +527,9 @@ export default class PlayScene extends Phaser.Scene {
     // START가 보이는 동안만 연다 — 사라진 5초 동안은 접힌다 (rule 2, wave-economy rule 9)
     if (this.waveCardFor !== r.wave) this.buildWaveCard(r.wave);
     this.waveCard?.setVisible(canStart(r) && !r.pending.length);
-    this.preview.setText([cards && `카드 ${cards}`, r.bombs && `폭탄 ${r.bombs} (B)`].filter(Boolean).join('   |  '));
+    this.preview.setText(cards ? `카드 ${cards}` : '');
+    this.bombIcon.setVisible(r.bombs > 0);
+    this.bombText.setVisible(r.bombs > 0).setText(`×${r.bombs} (B)`);
     if (r.lives < this.lastLives) this.hurt(this.lastLives - r.lives);
     this.lastLives = r.lives;
 
