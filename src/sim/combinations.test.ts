@@ -44,3 +44,24 @@ test('300-seed completion rates retain the D-035 policy bands', async () => {
     assert.ok(rates[name].mean >= low && rates[name].mean <= high, `${name}: ${rates[name].mean}`);
   }
 });
+
+test('all 12 recipes have a hint interval before completion, with discovery taking precedence (#109)', () => {
+  for (const combo of COMBOS) {
+    const ingredients: import('./combinations.ts').Ingredients = {};
+    const total = comboProgress(combo, ingredients).total;
+    assert.equal(comboVisibility(combo, ingredients, false), 'locked', combo.id);
+    assert.equal(comboVisibility(combo, ingredients, true), 'discovered', combo.id);
+    let hint = false;
+    for (const [key, count] of combo.recipe) {
+      for (let n = 1; n <= count; n++) {
+        ingredients[key] = n;
+        const { matched } = comboProgress(combo, ingredients);
+        const visibility = comboVisibility(combo, ingredients, false);
+        if (matched < total && visibility === 'hint') hint = true;
+        assert.equal(visibility, matched > total / 2 ? 'hint' : 'locked');
+        assert.equal(comboVisibility(combo, ingredients, true), 'discovered');
+      }
+    }
+    assert.ok(hint, `${combo.id} must hint before completion`);
+  }
+});
