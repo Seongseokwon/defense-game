@@ -1,7 +1,7 @@
-import type { StatKey } from './cards.ts';
+import { MAX_STARS, type StatKey } from './cards.ts';
 
 export type ComboGroup = 'tower' | 'unit' | 'mixed';
-type Ingredient = readonly [StatKey, 1 | 2 | 3];
+type Ingredient = readonly [StatKey, 5];
 type ComboDefinition = {
   id: string;
   group: ComboGroup;
@@ -13,18 +13,18 @@ type ComboDefinition = {
 
 // Order also determines the slots in the 4×3 codex.
 export const COMBOS = [
-  { id: 'freeze', group: 'tower', name: '빙결', family: '감속', recipe: [['common.slow', 3]], ability: '감속 3중첩 시 1.5초 정지 (보스 0.5초)' },
-  { id: 'overload', group: 'tower', name: '과부하', family: '치명타', recipe: [['tower.crit', 2], ['tower.rate', 1]], ability: '타워 치명타 시 주변 1타일에 피해 50%' },
-  { id: 'piercer', group: 'tower', name: '관통탄', family: '방어관통', recipe: [['tower.pierce', 2], ['tower.range', 1]], ability: '투사체가 뒤의 적 1마리를 더 타격' },
-  { id: 'execute', group: 'tower', name: '처형', family: '공격력', recipe: [['tower.damage', 2], ['tower.crit', 1]], ability: '체력 10% 이하인 일반 적을 즉시 처치' },
-  { id: 'pursuit', group: 'tower', name: '추격 사격', family: '사거리', recipe: [['tower.range', 2]], ability: '사거리를 벗어나는 적에게 마지막 1발 사격' },
-  { id: 'legion', group: 'unit', name: '추적 군단', family: '공격속도', recipe: [['unit.rate', 2], ['unit.range', 1]], ability: '유닛이 레인을 벗어나 적을 추격' },
-  { id: 'ironwall', group: 'unit', name: '철벽', family: '블로킹', recipe: [['unit.damage', 2], ['common.shield', 1]], ability: '블로킹 유닛이 적을 2마리까지 붙잡음' },
-  { id: 'combo', group: 'unit', name: '연계', family: '치명타', recipe: [['unit.crit', 2]], ability: '유닛 치명타 시 같은 적을 노린 유닛이 추가 타격' },
-  { id: 'surge', group: 'unit', name: '마력 폭주', family: '방어관통', recipe: [['unit.pierce', 2], ['unit.damage', 1]], ability: '유닛 공격 3회마다 방어 무시 1타일 광역 피해' },
-  { id: 'resonance', group: 'mixed', name: '공명', family: '방어관통', recipe: [['tower.pierce', 1], ['unit.pierce', 1]], ability: '타워·유닛이 같은 적을 때리면 방어관통 +30%p' },
-  { id: 'redeploy', group: 'mixed', name: '재배치', family: '골드', recipe: [['common.gold', 2], ['tower.range', 1]], ability: '무리크 웨이브 직후 빌드에서 매각 환불 100%' },
-  { id: 'barrier', group: 'mixed', name: '최후의 결계', family: '실드', recipe: [['common.shield', 3]], ability: '웨이브당 1회, 수정에 닿기 직전 일반 적을 3타일 밀침' },
+  { id: 'freeze', group: 'tower', name: '빙결', family: '감속', recipe: [['common.slow', 5]], ability: '감속 3중첩 시 1.5초 정지 (보스 0.5초)' },
+  { id: 'overload', group: 'tower', name: '과부하', family: '치명타', recipe: [['tower.crit', 5], ['tower.rate', 5]], ability: '타워 치명타 시 주변 1타일에 피해 50%' },
+  { id: 'piercer', group: 'tower', name: '관통탄', family: '방어관통', recipe: [['tower.pierce', 5], ['tower.range', 5]], ability: '투사체가 뒤의 적 1마리를 더 타격' },
+  { id: 'execute', group: 'tower', name: '처형', family: '공격력', recipe: [['tower.damage', 5], ['tower.crit', 5]], ability: '체력 10% 이하인 일반 적을 즉시 처치' },
+  { id: 'pursuit', group: 'tower', name: '추격 사격', family: '사거리', recipe: [['tower.range', 5]], ability: '사거리를 벗어나는 적에게 마지막 1발 사격' },
+  { id: 'legion', group: 'unit', name: '추적 군단', family: '공격속도', recipe: [['unit.rate', 5], ['unit.range', 5]], ability: '유닛이 레인을 벗어나 적을 추격' },
+  { id: 'ironwall', group: 'unit', name: '철벽', family: '블로킹', recipe: [['unit.damage', 5], ['common.shield', 5]], ability: '블로킹 유닛이 적을 2마리까지 붙잡음' },
+  { id: 'combo', group: 'unit', name: '연계', family: '치명타', recipe: [['unit.crit', 5]], ability: '유닛 치명타 시 같은 적을 노린 유닛이 추가 타격' },
+  { id: 'surge', group: 'unit', name: '마력 폭주', family: '방어관통', recipe: [['unit.pierce', 5], ['unit.damage', 5]], ability: '유닛 공격 3회마다 방어 무시 1타일 광역 피해' },
+  { id: 'resonance', group: 'mixed', name: '공명', family: '방어관통', recipe: [['tower.pierce', 5], ['unit.pierce', 5]], ability: '타워·유닛이 같은 적을 때리면 방어관통 +30%p' },
+  { id: 'redeploy', group: 'mixed', name: '재배치', family: '골드', recipe: [['common.gold', 5], ['tower.range', 5]], ability: '무리크 웨이브 직후 빌드에서 매각 환불 100%' },
+  { id: 'barrier', group: 'mixed', name: '최후의 결계', family: '실드', recipe: [['common.shield', 5]], ability: '웨이브당 1회, 수정에 닿기 직전 일반 적을 3타일 밀침' },
 ] as const satisfies readonly ComboDefinition[];
 
 export type Combo = (typeof COMBOS)[number];
@@ -45,7 +45,7 @@ export function comboVisibility(combo: Combo, ingredients: Ingredients, discover
 }
 
 export function recordIngredient(ingredients: Ingredients, completions: Completion[], key: StatKey, wave: number) {
-  ingredients[key] = (ingredients[key] ?? 0) + 1;
+  ingredients[key] = Math.min(MAX_STARS, (ingredients[key] ?? 0) + 1);
   for (const combo of COMBOS) {
     if (!combo.recipe.some(([ingredient]) => ingredient === key) || completions.some(({ id }) => id === combo.id)) continue;
     const { matched, total } = comboProgress(combo, ingredients);

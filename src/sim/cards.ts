@@ -43,13 +43,11 @@ const CHOICES: [StatKey, StatKey][] = [
 export type Mods = Record<StatKey, number>;
 export const emptyMods = (): Mods => Object.fromEntries(STAT_KEYS.map((k) => [k, 0])) as Mods;
 
-// 상한에 닿은 타입은 풀에서 빠진다 (rule 3, 4c)
-// units = 유닛을 편성했는가. 편성 안 했으면 유닛 카드는 풀에서 빠진다 (Edge cases)
-export function available(mods: Mods, key: StatKey, units = true): boolean {
-  if (!units && key.startsWith('unit.')) return false;
-  if (mods[key] >= STATS[key].cap) return false;
-  const j = jointOf(key);
-  return !j || jointSum(mods, j) < j.cap;
+export const MAX_STARS = 5;
+export type Stars = Partial<Record<StatKey, number>>;
+// 수치 상한과 별개로 5★까지 제시한다 (D-035).
+export function available(stars: Stars, key: StatKey, units = true): boolean {
+  return (units || !key.startsWith('unit.')) && (stars[key] ?? 0) < MAX_STARS;
 }
 
 // 적용: 상한을 넘는 부분은 잘린다
@@ -70,13 +68,20 @@ export function streamFor(seed: number, wave: number, tag: number): () => number
 export const DRAFT_TAG = 1;
 export const FILL = { partial: 25, empty: 50 }; // 풀 부족 시 골드 카드 (Edge cases)
 
-export function drawCards(mods: Mods, rand: () => number, units = false, n = 3): Card[] {
+export function drawCards(mods: Mods, rand: () => number, units = false, n = 3, stars: Stars = {}): Card[] {
   const used = new Set<StatKey>();
   const out: Card[] = [];
-  const pick = <T,>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
-  const any = STAT_KEYS.some((k) => available(mods, k, units));
+  const pick = <T extends StatKey | [StatKey, StatKey]>(xs: T[]): T => {
+    const weight = (x: T) => {
+      const keys: StatKey[] = typeof x === 'string' ? [x] : x;
+      return keys.some((k) => (stars[k] ?? 0) > 0) ? 2 : 1;
+    };
+    let ticket = rand() * xs.reduce((sum, x) => sum + weight(x), 0);
+    return xs.find((x) => (ticket -= weight(x)) < 0) ?? xs[xs.length - 1];
+  };
+  const any = STAT_KEYS.some((k) => available(stars, k, units));
   for (let i = 0; i < n; i++) {
-    const free = (k: StatKey) => !used.has(k) && available(mods, k, units);
+    const free = (k: StatKey) => !used.has(k) && available(stars, k, units);
     const choices = CHOICES.filter(([a, b]) => free(a) && free(b));
     const singles = STAT_KEYS.filter(free);
     let keys: StatKey[] | null = null;

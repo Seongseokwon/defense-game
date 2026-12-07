@@ -132,7 +132,7 @@ function rollDice(run: Run): EnemyGroup[] {
   if (o?.kind === 'bounty') bounty += o.value;
   if (o?.kind === 'bomb') run.bombs++;
   if (o?.kind === 'upgrade') { if (run.towers.length) run.freeUpgrades++; else run.gold += 100; } // Edge cases: 타워 0기면 골드 100
-  if (o?.kind === 'draft') { run.gold += o.gold; run.pending.push({ kind: 'draft', wave: n, cards: drawCards(run.mods, streamFor(run.seed, n, DICE_DRAFT_TAG), run.roster.length > 0) }); }
+  if (o?.kind === 'draft') { run.gold += o.gold; run.pending.push({ kind: 'draft', wave: n, cards: drawCards(run.mods, streamFor(run.seed, n, DICE_DRAFT_TAG), run.roster.length > 0, 3, run.ingredients) }); }
   return run.stage.waves[n].groups.map((g) => {
     const real = (g as EnemyGroup & { real?: { hp: number; armor: number } }).real ?? g;
     return { ...g, count: Math.ceil(g.count * count - 1e-9), speed: g.speed * speed, bounty: Math.round(g.bounty * bounty), real: { hp: real.hp * hp, armor: real.armor } };
@@ -145,7 +145,7 @@ export function resolveDice(run: Run, choice: 'gold' | 'card' = 'gold'): string 
   if (!p || p.kind !== 'dice') return '주사위 대기 아님';
   run.pending.shift();
   if (p.buff && choice === 'gold') run.gold += p.reward;
-  if (p.buff && choice === 'card') run.pending.unshift({ kind: 'draft', wave: p.wave, cards: drawCards(run.mods, streamFor(run.seed, p.wave, DICE_DRAFT_TAG), run.roster.length > 0) });
+  if (p.buff && choice === 'card') run.pending.unshift({ kind: 'draft', wave: p.wave, cards: drawCards(run.mods, streamFor(run.seed, p.wave, DICE_DRAFT_TAG), run.roster.length > 0, 3, run.ingredients) });
   return null;
 }
 
@@ -264,7 +264,7 @@ export function step(run: Run) {
   run.active = run.active.filter((a) => {
     if (a.spawnIdx < a.spawns.length || run.enemies.some((e) => e.wave === a.n)) return true;
     run.gold += withGold(run, run.stage.waves[a.n].clear_bonus);
-    if (run.draft && a.n < run.stage.waves.length - 1) run.pending.push({ kind: 'draft', wave: a.n, cards: drawCards(run.mods, streamFor(run.seed, a.n, DRAFT_TAG), run.roster.length > 0) }); // 마지막 웨이브는 드래프트 없음(런당 29회)
+    if (run.draft && a.n < run.stage.waves.length - 1) run.pending.push({ kind: 'draft', wave: a.n, cards: drawCards(run.mods, streamFor(run.seed, a.n, DRAFT_TAG), run.roster.length > 0, 3, run.ingredients) }); // 마지막 웨이브는 드래프트 없음(런당 29회)
     return false;
   });
   if (run.active.length === 0) {

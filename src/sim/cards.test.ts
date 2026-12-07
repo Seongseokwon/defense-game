@@ -38,27 +38,33 @@ test('드래프트: 웨이브 클리어 → 클럭 정지 → 선택 후 재개,
   assert.deepEqual(offers[0], offers[1]);
 });
 
-test('상한: 화력(공격력·공속·치명타) 공동 상한, 상한 도달 타입은 풀에서 빠진다 (rule 3, 4c)', () => {
+test('D-035: 수치 상한 뒤에도 5★까지 제시하고 택1은 양쪽 모두 미완성일 때만 나온다', () => {
   const m = emptyMods();
-  for (let i = 0; i < 10; i++) apply(m, { key: 'tower.damage', value: 15 });
+  apply(m, { key: 'tower.damage', value: 100 });
+  const stars = { 'tower.damage': 4, 'tower.rate': 5 } as const;
   assert.equal(m['tower.damage'], JOINT.cap);
-  assert.equal(available(m, 'tower.damage'), false);
-  assert.equal(available(m, 'tower.rate'), false, '공동 상한으로 공속도 빠진다');
+  assert.equal(available(stars, 'tower.damage'), true);
+  assert.equal(available(stars, 'tower.rate'), false);
   for (let w = 0; w < 50; w++) {
-    const ks = keysOf(drawCards(m, streamFor(1, w, DRAFT_TAG)));
-    assert.ok(!ks.includes('tower.damage') && !ks.includes('tower.rate'));
+    assert.ok(!keysOf(drawCards(m, streamFor(1, w, DRAFT_TAG), true, 3, stars)).includes('tower.rate'));
   }
+  const run = newRun();
+  run.mods = m;
+  run.ingredients = { 'tower.damage': 4 };
+  run.pending.push({ kind: 'draft', wave: 1, cards: [{ options: [{ key: 'tower.damage', value: 5 }] }] });
+  pick(run, 0);
+  assert.equal(run.ingredients['tower.damage'], 5);
+  assert.equal(run.mods['tower.damage'], JOINT.cap);
 });
 
-test('풀 소진: 남은 타입이 모자라면 작은 골드 카드, 전부 소진이면 큰 골드 카드 (Edge cases)', () => {
-  const m = emptyMods();
-  const fill = (k: StatKey) => { while (available(m, k)) apply(m, { key: k, value: 100 }); };
-  STAT_KEYS.filter((k) => k !== 'common.gold').forEach(fill);
-  const one = drawCards(m, streamFor(1, 0, DRAFT_TAG));
+test('풀 소진: ★ 기준으로 남은 타입과 골드 대체 카드를 제시한다', () => {
+  const stars = Object.fromEntries(STAT_KEYS.map((k) => [k, 5]));
+  stars['common.gold'] = 4;
+  const one = drawCards(emptyMods(), streamFor(1, 0, DRAFT_TAG), false, 3, stars);
   assert.deepEqual(keysOf(one).sort(), ['common.gold', 'gold.now', 'gold.now']);
   assert.ok(one.filter((c) => c.options[0].key === 'gold.now').every((c) => c.options[0].value === FILL.partial));
-  fill('common.gold');
-  assert.ok(drawCards(m, streamFor(1, 0, DRAFT_TAG)).every((c) => c.options[0].key === 'gold.now' && c.options[0].value === FILL.empty));
+  stars['common.gold'] = 5;
+  assert.ok(drawCards(emptyMods(), streamFor(1, 0, DRAFT_TAG), false, 3, stars).every((c) => c.options[0].value === FILL.empty));
 });
 
 test('효과: 골드 획득%가 클리어 보너스에, 실드가 라이프에 더해진다', () => {

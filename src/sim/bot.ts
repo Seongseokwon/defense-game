@@ -4,7 +4,7 @@
 import type { StageData } from './stage.ts';
 import { parseMap, type MapDef } from './map.ts';
 import { createRun, step, startWave, pick, resolveDice, type Run } from './run.ts';
-import type { Card } from './cards.ts';
+import { apply, type Card, type Mods } from './cards.ts';
 import { summon, summonCost, UNITS, type UnitKind } from './units.ts';
 import { place, upgrade, upgradeCost, TOWERS, MAX_TIER, type TowerKind } from './towers.ts';
 
@@ -23,10 +23,13 @@ export const ARROW_PLAN: Plan = Array.from({ length: 12 }, (_, k) => ['arrow', 2
 const COUNTER: Record<string, TowerKind> = { grunt: 'arrow', runner: 'arrow', boss: 'arrow', swarm: 'cannon', armored: 'pierce', flying: 'antiair' };
 
 // 드래프트 정책: 우선순위 목록에서 가장 앞선 효과를 고른다 → [카드, 옵션]
-export type DraftPolicy = (cards: Card[]) => [number, number];
-export const prefer = (order: string[]): DraftPolicy => (cards) => {
+export type DraftPolicy = (cards: Card[], mods?: Mods) => [number, number];
+export const prefer = (order: string[]): DraftPolicy => (cards, mods) => {
   let best: [number, number] = [0, 0], rank = Infinity;
-  cards.forEach((c, i) => c.options.forEach((o, j) => { const r = order.indexOf(o.key); if (r >= 0 && r < rank) { rank = r; best = [i, j]; } }));
+  cards.forEach((c, i) => c.options.forEach((o, j) => { const after = mods && { ...mods };
+    if (after && o.key !== 'gold.now') apply(after, o);
+    const capped = after && o.key !== 'gold.now' && after[o.key] === mods![o.key];
+    const r = order.indexOf(o.key) + (capped ? order.length : 0); if (r >= 0 && r < rank) { rank = r; best = [i, j]; } }));
   return best;
 };
 export const UNIT_PICK = prefer(['unit.damage', 'unit.rate', 'unit.crit', 'unit.range', 'tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
@@ -42,7 +45,7 @@ export const TOWER_PICK = prefer(['tower.damage', 'tower.rate', 'tower.crit', 't
 function resolveAll(run: Run, draft: DraftPolicy | undefined) {
   for (let p = run.pending[0]; p; p = run.pending[0]) {
     if (p.kind === 'dice') resolveDice(run, 'gold');
-    else pick(run, ...draft!(p.cards));
+    else pick(run, ...draft!(p.cards, run.mods));
   }
 }
 
