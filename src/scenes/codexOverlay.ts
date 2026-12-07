@@ -45,7 +45,7 @@ export function codexContents(
     const label = visibility === 'discovered' && ingredients
       ? `${progress.matched}/${progress.total}★`
       : visibility === 'discovered' ? combo.name : visibility === 'hint' ? `힌트 · ${group.name}` : `??? · ${group.name}`;
-    items.push(scene.add.text(x, y + 31, label, { ...FONT, fontSize: '12px' }).setOrigin(0.5));
+    items.push(scene.add.text(x, y + 31, label, { ...FONT, fontSize: '14px' }).setOrigin(0.5));
   });
   const entry = entries.find(({ combo }) => combo.id === selected);
   const combo = entry?.combo;

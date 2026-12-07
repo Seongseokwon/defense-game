@@ -9,6 +9,7 @@ import { MAZE_PLAN } from '../sim/bot.ts';
 import { COMBOS, comboVisibility, type ComboId, type Completion } from '../sim/combinations.ts';
 import { emptyMeta, saveDiscoveries } from '../save/meta.ts';
 import { codexContents } from './codexOverlay.ts';
+import { sharpenOverlayText, resizeTextBuffer } from './overlayText.ts';
 import { effectText, STAT_KEYS, type Effect } from '../sim/cards.ts';
 import { BUFF_NAME, outcomeText, DICE_WAVES, type Buff } from '../sim/dice.ts';
 import { UNITS, UNIT_KINDS, summon, summonCost, summonError, type UnitKind } from '../sim/units.ts';
@@ -220,12 +221,16 @@ export default class PlayScene extends Phaser.Scene {
     this.bombCount = this.add.text(20, 0, '', FONT).setOrigin(0, 0.5);
     this.bomb = this.add.container(W - 118, 55, [bombIcon, this.bombCount]).setVisible(false);
     const resizeOverlay = () => {
+      resizeTextBuffer(this);
       // FIT scales the canvas. Counter-scale from the displayed width so PNGs retain their CSS-pixel size.
       this.nativeScale = W / this.scale.displaySize.width;
       this.draftUI?.setScale(this.nativeScale);
       this.menuUI?.setScale(this.nativeScale);
       this.comboUI?.setScale(this.nativeScale);
       this.bomb.setScale(this.nativeScale);
+      for (const ui of [this.draftUI, this.menuUI, this.comboUI, this.bomb]) {
+        if (ui) sharpenOverlayText(ui, this.nativeScale);
+      }
       this.hudSprites.forEach((sprite) => sprite.setScale(this.nativeScale));
       this.waveCardFor = -1;
     };
@@ -341,6 +346,7 @@ export default class PlayScene extends Phaser.Scene {
       });
     }
     this.draftUI = this.add.container(W / 2, H / 2, items).setScale(this.nativeScale).setDepth(20);
+    sharpenOverlayText(this.draftUI, this.nativeScale);
   }
 
   private draftCard(x: number, top: number, options: Effect[], rarity: keyof typeof CARD_FRAMES, choose: (index: number) => void) {
@@ -434,6 +440,7 @@ export default class PlayScene extends Phaser.Scene {
     }
     if (this.saveError) items.push(this.add.text(0, 145, '도감 저장을 완료하지 못했습니다.', { ...FONT, color: '#ff8a7a' }).setOrigin(0.5));
     this.menuUI = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setScale(this.nativeScale).setDepth(40);
+    sharpenOverlayText(this.menuUI, this.nativeScale);
   }
 
   private async persistDiscoveries() {
@@ -473,6 +480,7 @@ export default class PlayScene extends Phaser.Scene {
     }).setOrigin(0.5);
     const popup = this.add.container(this.scale.width / 2, this.scale.height / 2, [emblem, label]).setScale(this.nativeScale).setDepth(30);
     this.comboUI = popup;
+    sharpenOverlayText(popup, this.nativeScale);
     this.tweens.add({ targets: emblem, scale: { from: 1, to: 2 }, duration: 200, ease: 'Back.Out' });
     this.tweens.add({ targets: popup, alpha: 0, delay: 950, duration: 300, onComplete: () => {
       popup.destroy();
@@ -561,7 +569,7 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   private button(x: number, y: number, label: string, fn: () => unknown) {
-    const b = this.add.text(x, y, label, BTN).setInteractive({ useHandCursor: true });
+    const b = this.add.text(x, y, label, { ...BTN, resolution: 2 }).setInteractive({ useHandCursor: true });
     b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); fn(); });
     return b;
   }
