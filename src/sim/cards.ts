@@ -1,10 +1,10 @@
 // 카드 드래프트 (card-draft). 효과는 가산 + 상한(D-005). 제시는 런 시드로만 결정된다(rule 10).
-// 아직 없음: 레어도·epic(rule 6), 조합·도감(rule 5, M3), 광고 4장(rule 9, M4).
+// 아직 없음: 레어도·epic(rule 6), 광고 4장(rule 9, M4).
 import { rngStep } from './rng.ts';
 
 export type StatKey =
   | 'tower.damage' | 'tower.rate' | 'tower.range' | 'tower.crit' | 'tower.pierce'
-  | 'unit.damage' | 'unit.rate' | 'unit.range' | 'unit.crit'
+  | 'unit.damage' | 'unit.rate' | 'unit.range' | 'unit.crit' | 'unit.pierce'
   | 'common.gold' | 'common.slow' | 'common.shield';
 
 export interface Effect { key: StatKey | 'gold.now'; value: number }
@@ -22,6 +22,7 @@ export const STATS: Record<StatKey, { name: string; value: number; cap: number; 
   'unit.rate': { name: '유닛 공격속도', value: 4, cap: 20, unit: '%' },
   'unit.range': { name: '유닛 사거리(원거리)', value: 0.25, cap: 0.5, unit: '타일' },
   'unit.crit': { name: '유닛 치명타', value: 4, cap: 20, unit: '%' },
+  'unit.pierce': { name: '유닛 방어관통', value: 5, cap: 10, unit: '%' },
   'common.gold': { name: '골드 획득', value: 2, cap: 4, unit: '%' },
   'common.slow': { name: '감속 강화', value: 5, cap: 20, unit: '%' },
   'common.shield': { name: '수정 구슬 실드', value: 1, cap: 5, unit: '라이프' },
