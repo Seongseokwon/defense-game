@@ -53,6 +53,7 @@ export default class PlayScene extends Phaser.Scene {
   private bomb!: Phaser.GameObjects.Container;
   private bombCount!: Phaser.GameObjects.Text;
   private hudSprites: Sprite[] = [];
+  private enemyBuffHud!: Phaser.GameObjects.Container;
   private nativeScale = 1;
   private preview!: Phaser.GameObjects.Text;
   private results!: Phaser.GameObjects.Container;
@@ -194,12 +195,15 @@ export default class PlayScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, autoPause));
     this.preview = this.add.text(8, 36, '', { ...FONT, fontSize: '14px', color: '#cdd4dc' });
     // 이번 런에서 적군 강화가 발동하는 주사위 합계.
+    this.enemyBuffHud = this.add.container(0, 0);
     if (this.run.dice) {
-      this.add.text(8, 62, '적군 강화 합계', { ...FONT, fontSize: '14px', color: '#ff8a7a' });
+      this.enemyBuffHud.add(this.add.text(8, 62, '적군 강화 합계', { ...FONT, fontSize: '14px', color: '#ff8a7a' }));
       Object.entries(this.run.enemySums).forEach(([sum, buff], index) => {
         const x = 126 + index * 80;
-        this.add.text(x, 60, sum, FONT).setOrigin(1, 0);
-        this.hudSprites.push(this.add.image(x + 26, 68, `dice/buff-${DICE_BUFF[buff]}`).setName(BUFF_NAME[buff]));
+        const label = this.add.text(x, 60, sum, FONT).setOrigin(1, 0);
+        const icon = this.add.image(x + 26, 68, `dice/buff-${DICE_BUFF[buff]}`).setName(BUFF_NAME[buff]);
+        this.enemyBuffHud.add([label, icon]);
+        this.hudSprites.push(icon);
       });
     }
     const bombIcon = this.add.image(0, 0, 'dice/bomb').setInteractive({ useHandCursor: true });
@@ -298,6 +302,7 @@ export default class PlayScene extends Phaser.Scene {
     this.draftUI?.destroy();
     this.draftUI = null;
     this.draftFor = p;
+    this.enemyBuffHud.setVisible(p?.kind !== 'draft');
     if (!p) return;
     const W = this.scale.width, H = this.scale.height;
     const items: Phaser.GameObjects.GameObject[] = [
@@ -337,19 +342,25 @@ export default class PlayScene extends Phaser.Scene {
     const left = x - 96;
     const items: Phaser.GameObjects.GameObject[] = [this.add.image(left, top, `cards/frame-${rarity}`).setOrigin(0)];
     const split = options.length > 1;
-    if (split) items.push(this.add.rectangle(x, top + (text[1] + text[3]) / 2, 1, 42, 0x8e867a, 0.65));
+    const textX = left + (text[0] + text[2]) / 2;
+    const textY = top + (text[1] + text[3]) / 2;
+    const columnWidth = (text[2] - text[0]) / options.length;
+    if (split) items.push(this.add.rectangle(textX, textY, 1, 42, 0x8e867a, 0.65));
     options.forEach((effect, index) => {
-      const dx = split ? (index - 0.5) * 76 : 0;
+      const labelX = textX + (index - (options.length - 1) / 2) * columnWidth;
       const iconX = left + (icon[0] + icon[2]) / 2 + (split ? (index - 0.5) * 54 : 0);
       const iconY = top + (icon[1] + icon[3]) / 2;
       const group = effect.key.startsWith('tower.') ? 'tower' : effect.key.startsWith('unit.') ? 'unit' : 'common';
       items.push(this.add.image(iconX, Math.round(iconY), `cards/stat-${CARD_STATS[effect.key]}`).setScale(split ? 1 : 2));
       items.push(this.add.image(split ? left + 96 + (index - 0.5) * 128 : left + 32, top + 28, `cards/class-${group}`));
-      const label = effectText(effect).replace('(', '\n(').replace(' +', '\n+');
-      items.push(this.add.text(x + dx, top + (text[1] + text[3]) / 2, label, {
-        ...FONT, fontSize: split ? '12px' : '15px', color: '#1a1420', align: 'center',
-        wordWrap: { width: split ? 72 : text[2] - text[0], useAdvancedWrap: true },
-      }).setOrigin(0.5));
+      const label = effectText(effect).replace('(원거리)', '').replace(' +', '\n+');
+      const labelText = this.add.text(labelX, textY, label, {
+        fontFamily: 'Arial, sans-serif', fontSize: split ? '14px' : '15px',
+        color: '#1a1420', align: 'center', resolution: 2,
+        wordWrap: { width: Math.floor(columnWidth) - 8, useAdvancedWrap: true },
+      }).setOrigin(0.5);
+      labelText.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      items.push(labelText);
       const hit = this.add.rectangle(x + (split ? (index - 0.5) * 86 : 0), top + 128, split ? 84 : 172, 232, 0xffd24a, 0);
       hit.setStrokeStyle(2, 0xffd24a, 0).setInteractive({ useHandCursor: true })
         .on('pointerover', () => hit.setStrokeStyle(2, 0xffd24a, 1))
