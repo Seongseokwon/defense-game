@@ -25,6 +25,12 @@ const PAUSED_ERR = '일시정지 중에는 설치할 수 없음';
 const TARGET_NAME = { first: '선두', last: '후미', strongest: '최강', weakest: '최약', closest: '최근접' } as const;
 const FEET = 12; // 스프라이트 하단(발)을 시뮬레이션 좌표보다 이만큼 아래에 둔다 (하단 중앙 앵커)
 const SPEEDS = [1, 1.5, 2, 3]; // 개발용 토글. 실제 해금 조건은 speed-tiers (D-006)
+// 걸음 흔들림 (D-015: 애니메이션은 그리지 않고 코드로). 스프라이트가 1프레임이라 상하 bob + 발 기준 좌우 기울기로 걷는 느낌을 낸다.
+// 전부 렌더 오프셋이고 sim 좌표는 건드리지 않는다 (D-004). 게임 초(run.tick × TICK)에 물려 배속을 그대로 따라가고, id가 개체마다 위상을 흘려 동시에 같이 뛰지 않게 한다
+const BOB = 2; // px
+const WALK_HZ = 6; // rad/s. abs(sin)이라 1x에서 초당 약 1.9걸음 (3x면 5.7 — 배속에 따라 빨라지는 게 맞다)
+const walk = (sec: number, id: number) => Math.sin(sec * WALK_HZ + id * 1.7);
+const FLASH_MS = 70; // 피격 흰색 플래시
 // 패널 표시용 기본 DPS (카드 보정 제외, 티어마다 피해 ×5)
 const dpsOf = (k: TowerKind, tier: number) => Math.round(TOWERS[k].damage * TOWERS[k].rate * 5 ** (tier - 1));
 const FONT = { fontFamily: 'monospace', fontSize: '16px', color: COLOR.text };
@@ -66,8 +72,8 @@ export default class PlayScene extends Phaser.Scene {
   // 타워·유닛·적은 한 레이어에서 발 위치(y)로 깊이 정렬. Graphics로 매 프레임 그리면 90마리에서 모바일 31fps (M4 측정)
   private world!: Phaser.GameObjects.Layer;
   private fxLayer!: Phaser.GameObjects.Layer;
-  private enemySprites = new Map<number, { e: Enemy; body: Phaser.GameObjects.Image; bg: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Image }>();
-  private towerSprites = new Map<number, { body: Phaser.GameObjects.Image; badge: Phaser.GameObjects.Image; tier: number }>();
+  private enemySprites = new Map<number, { e: Enemy; body: Phaser.GameObjects.Image; bg: Phaser.GameObjects.Image; bar: Phaser.GameObjects.Image; flash: number }>();
+  private towerSprites = new Map<number, { body: Phaser.GameObjects.Image; badge: Phaser.GameObjects.Image; tier: number; bx: number; by: number }>();
   private unitSprites = new Map<UnitKind, Phaser.GameObjects.Image>();
   private hudAt = 0;
   private draftUI: Phaser.GameObjects.Container | null = null;
@@ -481,12 +487,32 @@ export default class PlayScene extends Phaser.Scene {
   // 사격 1회: 투사체가 날아가 맞힌 자리에 이펙트 (D-015: 애니메이션은 코드 트윈). 근접 유닛은 이펙트만
   private shoot(s: Shot) {
     const x = s.x * TILE, y = s.y * TILE, tx = s.tx * TILE, ty = s.ty * TILE;
-    const impact = () => this.puff(tx, ty, IMPACT[s.from] ?? 'hit');
+    this.recoil(s);
+    // 맞을 대상을 쏜 시점에 잡아 둔다 — 투사체가 닿을 때 번쩍여야 한다 (피해는 쏜 틱에 이미 들어갔다)
+    const hit = this.run.enemies.find((e) => e.x === s.tx && e.y === s.ty)?.id;
+    const impact = () => {
+      this.puff(tx, ty, IMPACT[s.from] ?? 'hit');
+      const t = hit === undefined ? undefined : this.enemySprites.get(hit); // 닿기 전에 죽었으면 사망 연출이 대신한다
+      if (t) t.flash = this.time.now + FLASH_MS;
+    };
     const key = PROJECTILE[s.from];
     if (!key) return impact();
     const p = this.add.image(x, y, `projectiles/${key}`).setRotation(Math.atan2(ty - y, tx - x));
     this.fxLayer.add(p);
     this.tweens.add({ targets: p, x: tx, y: ty, duration: 120, onComplete: () => { p.destroy(); impact(); } });
+  }
+
+  // 공격 반동: 타워는 사격 방향 반대로 밀렸다 돌아오고(위치), 유닛은 눌렸다 펴진다(스케일).
+  // 유닛에 위치 트윈을 걸면 draw가 다음 프레임에 제자리로 덮어쓴다. 타워는 생성 때 한 번만 놓이므로 위치가 남는다 —
+  // 대신 복귀 좌표는 저장된 bx·by여야 한다 (현재 x를 읽으면 연사 중에 타워가 타일을 벗어나 걸어간다)
+  private recoil(s: Shot) {
+    const unit = this.unitSprites.get(s.from as UnitKind); // 타워 종류와 유닛 종류는 이름이 겹치지 않는다
+    if (unit) return void this.tweens.add({ targets: unit, scaleX: { from: 1.1, to: 1 }, scaleY: { from: 0.88, to: 1 }, ease: 'Back.Out', duration: 180 });
+    const t = this.run.towers.find((t) => t.x === s.x && t.y === s.y);
+    const g = t && this.towerSprites.get(t.id);
+    if (!g) return;
+    const d = Math.hypot(s.tx - s.x, s.ty - s.y) || 1;
+    this.tweens.add({ targets: g.body, x: { from: g.bx - ((s.tx - s.x) / d) * 3, to: g.bx }, y: { from: g.by - ((s.ty - s.y) / d) * 3, to: g.by }, ease: 'Elastic.Out', duration: 260 });
   }
 
   private puff(x: number, y: number, key: string) {
@@ -602,7 +628,7 @@ export default class PlayScene extends Phaser.Scene {
       if (!s) {
         const bottom = (Math.max(...t.cells.map((c) => Math.floor(c / g.w))) + 1) * TILE;
         const left = Math.min(...t.cells.map((c) => c % g.w)) * TILE;
-        s = { body: new Phaser.GameObjects.Image(this, t.x * TILE, bottom, `towers/${t.kind}`).setOrigin(0.5, 1).setDepth(bottom), badge: new Phaser.GameObjects.Image(this, left, bottom, 'overlays/tier2').setOrigin(0, 1).setDepth(1e4).setVisible(false), tier: 1 };
+        s = { body: new Phaser.GameObjects.Image(this, t.x * TILE, bottom, `towers/${t.kind}`).setOrigin(0.5, 1).setDepth(bottom), badge: new Phaser.GameObjects.Image(this, left, bottom, 'overlays/tier2').setOrigin(0, 1).setDepth(1e4).setVisible(false), tier: 1, bx: t.x * TILE, by: bottom };
         this.world.add([s.body, s.badge]);
         this.towerSprites.set(t.id, s);
         this.puff(t.x * TILE, bottom - TILE, 'sparkle');
@@ -613,28 +639,38 @@ export default class PlayScene extends Phaser.Scene {
         this.puff(t.x * TILE, s.body.y - TILE, 'sparkle');
       }
     }
-    for (const [id, s] of this.towerSprites) if (!live.has(id)) { s.body.destroy(); s.badge.destroy(); this.towerSprites.delete(id); }
+    for (const [id, s] of this.towerSprites) if (!live.has(id)) { this.tweens.killTweensOf(s.body); /* 매각 직후에도 반동 트윈이 돌 수 있다 — Phaser는 destroy로 트윈을 걷지 않는다 */ s.body.destroy(); s.badge.destroy(); this.towerSprites.delete(id); }
 
     const alive = new Set<number>();
     for (const e of r.enemies) {
       alive.add(e.id);
-      const x = e.x * TILE, y = e.y * TILE + FEET, top = y - 48 - 4;
+      const x = e.x * TILE, y = e.y * TILE + FEET, sway = walk(r.tick * TICK, e.id) * (e.blockedBy < 0 ? 1 : 0.35), bob = Math.abs(sway) * BOB, top = y - bob - 48 - 4;
       let s = this.enemySprites.get(e.id);
       if (!s) {
         const px = () => new Phaser.GameObjects.Image(this, 0, 0, 'px').setOrigin(0, 0).setDepth(1e4); // HP 바는 항상 위
-        s = { e, body: new Phaser.GameObjects.Image(this, 0, 0, `enemies/${e.type}`).setOrigin(0.5, 1), bg: px().setTint(COLOR.outline), bar: px().setTint(COLOR.ok) };
+        s = { e, body: new Phaser.GameObjects.Image(this, 0, 0, `enemies/${e.type}`).setOrigin(0.5, 1), bg: px().setTint(COLOR.outline), bar: px().setTint(COLOR.ok), flash: 0 };
         s.bg.setDisplaySize(32, 3);
         this.world.add([s.body, s.bg, s.bar]);
         this.enemySprites.set(e.id, s);
       }
-      s.body.setPosition(x, y).setDepth(y);
-      if (e.slowLeft > 0) s.body.setTint(COLOR.crystal); else s.body.clearTint();
+      s.body.setPosition(x, y - bob).setDepth(y).setRotation(sway * 0.05); // 깊이는 bob 안 먹인 발 y 기준
+      // 틴트는 매 프레임 여기서만 정한다 — 플래시 > 감속 > 평상 (딴 데서 걸면 다음 프레임에 지워진다)
+      if (this.time.now < s.flash) {
+        s.body.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      } else {
+        s.body.setTintMode(Phaser.TintModes.MULTIPLY);
+        if (e.slowLeft > 0) s.body.setTint(COLOR.crystal); else s.body.clearTint();
+      }
       s.bg.setPosition(x - 16, top);
       s.bar.setPosition(x - 16, top).setDisplaySize(Math.max(0.01, 32 * Math.max(0, e.hp / e.maxHp)), 3);
     }
     for (const [id, s] of this.enemySprites) if (!alive.has(id)) {
-      if (s.e.hp <= 0 && !this.stress) this.puff(s.body.x, s.body.y - 24, 'death'); // 리크는 이펙트 없음
-      s.body.destroy(); s.bg.destroy(); s.bar.destroy(); this.enemySprites.delete(id);
+      if (s.e.hp <= 0 && !this.stress) { // 리크는 이펙트 없음
+        this.puff(s.body.x, s.body.y - 24, 'death');
+        s.body.setTintMode(Phaser.TintModes.MULTIPLY).clearTint();
+        this.tweens.add({ targets: s.body, alpha: 0, scaleY: 0.6, rotation: s.body.rotation + 0.5, duration: 180, onComplete: () => s.body.destroy() });
+      } else s.body.destroy();
+      s.bg.destroy(); s.bar.destroy(); this.enemySprites.delete(id);
     }
     const ov = this.overlay.clear();
 
@@ -647,8 +683,9 @@ export default class PlayScene extends Phaser.Scene {
       }
       img.setVisible(u.alive);
       if (!u.alive) continue;
-      const x = u.x * TILE, y = u.y * TILE + FEET, top = y - 64 - 4;
-      img.setPosition(x, y).setDepth(y);
+      const sway = walk(r.tick * TICK, UNIT_KINDS.indexOf(u.kind)), bob = Math.abs(sway) * BOB;
+      const x = u.x * TILE, y = u.y * TILE + FEET, top = y - bob - 64 - 4;
+      img.setPosition(x, y - bob).setDepth(y).setRotation(sway * 0.05);
       ov.fillStyle(COLOR.outline).fillRect(x - 16, top, 32, 3).fillStyle(COLOR.crystal).fillRect(x - 16, top, 32 * Math.max(0, u.hp / UNITS[u.kind].hp), 3);
     }
     for (const [k, b] of this.unitBtns) {
