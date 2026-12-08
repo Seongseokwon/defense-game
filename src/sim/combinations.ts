@@ -24,7 +24,7 @@ export const COMBOS = [
   { id: 'surge', group: 'unit', name: '마력 폭주', family: '방어관통', recipe: [['unit.pierce', 5], ['unit.damage', 5]], ability: '유닛 공격 3회마다 방어 무시 1타일 광역 피해' },
   { id: 'resonance', group: 'mixed', name: '공명', family: '방어관통', recipe: [['tower.pierce', 5], ['unit.pierce', 5]], ability: '타워·유닛이 같은 적을 때리면 방어관통 +30%p' },
   { id: 'redeploy', group: 'mixed', name: '재배치', family: '골드', recipe: [['common.gold', 5], ['tower.range', 5]], ability: '무리크 웨이브 직후 빌드에서 매각 환불 100%' },
-  { id: 'barrier', group: 'mixed', name: '최후의 결계', family: '실드', recipe: [['common.shield', 5]], ability: '웨이브당 1회, 수정에 닿기 직전 일반 적을 3타일 밀침' },
+  { id: 'barrier', group: 'mixed', name: '최후의 결계', family: '실드', recipe: [['common.shield', 5], ['unit.range', 5]], ability: '웨이브당 1회, 수정에 닿기 직전 일반 적을 3타일 밀침' },
 ] as const satisfies readonly ComboDefinition[];
 
 export type Combo = (typeof COMBOS)[number];
@@ -39,9 +39,10 @@ export function comboProgress(combo: Combo, ingredients: Ingredients) {
 }
 
 // 한 장을 더 고를 때 미완성 레시피가 얼마나 가까워지는지 평가한다.
-export function comboPickValue(ingredients: Ingredients, key: StatKey, minimumProgress = 0): number {
+export function comboPickValue(ingredients: Ingredients, key: StatKey, minimumProgress = 0, units = true): number {
   if ((ingredients[key] ?? 0) >= MAX_STARS) return 0;
   return COMBOS.reduce((value, combo) => {
+    if (!units && combo.recipe.some(([ingredient]) => ingredient.startsWith('unit.'))) return value;
     if (!combo.recipe.some(([ingredient]) => ingredient === key)) return value;
     const { matched, total } = comboProgress(combo, ingredients);
     const after = (matched + 1) / total;
