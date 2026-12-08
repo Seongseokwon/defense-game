@@ -7,7 +7,7 @@ import { STAGE1_MAP } from './maps.ts';
 import { createRun, step, startWave } from './run.ts';
 import { summon, summonCost, UNITS } from './units.ts';
 import { place } from './towers.ts';
-import { drawCards, emptyMods, streamFor, DRAFT_TAG } from './cards.ts';
+import { drawCards, streamFor, DRAFT_TAG } from './cards.ts';
 import type { UnitKind } from './units.ts';
 
 const newRun = (roster: UnitKind[] = ['hero', 'shield', 'archer']) => createRun(stage1 as StageData, parseMap(STAGE1_MAP), 1, { roster });
@@ -67,7 +67,7 @@ test('사망과 부활: 후반 웨이브에선 유닛이 죽고, 부활 비용�
 });
 
 test('유닛 카드는 편성했을 때만 풀에 들어온다', () => {
-  const keys = (units: boolean) => new Set(Array.from({ length: 60 }, (_, w) => drawCards(emptyMods(), streamFor(3, w, DRAFT_TAG), units)).flat().flatMap((c) => c.options.map((o) => o.key)));
+  const keys = (units: boolean) => new Set(Array.from({ length: 60 }, (_, w) => drawCards({}, streamFor(3, w, DRAFT_TAG), units)).flat().flatMap((c) => c.options.map((o) => o.key)));
   assert.ok(![...keys(false)].some((k) => k.startsWith('unit.')));
   assert.ok([...keys(true)].some((k) => k.startsWith('unit.')));
 });

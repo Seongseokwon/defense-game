@@ -12,7 +12,7 @@ const keysOf = (cards: ReturnType<typeof drawCards>) => cards.flatMap((c) => c.o
 
 test('드래프트: 3장 모두 다른 타입, 같은 시드·웨이브면 같은 제시 (card-draft rule 7, 10)', () => {
   for (let w = 0; w < 29; w++) {
-    const a = drawCards(emptyMods(), streamFor(7, w, DRAFT_TAG)), b = drawCards(emptyMods(), streamFor(7, w, DRAFT_TAG));
+    const a = drawCards({}, streamFor(7, w, DRAFT_TAG)), b = drawCards({}, streamFor(7, w, DRAFT_TAG));
     assert.deepEqual(a, b);
     assert.equal(a.length, 3);
     assert.equal(new Set(keysOf(a)).size, keysOf(a).length, `w${w} 타입 중복`);
@@ -38,27 +38,59 @@ test('드래프트: 웨이브 클리어 → 클럭 정지 → 선택 후 재개,
   assert.deepEqual(offers[0], offers[1]);
 });
 
-test('상한: 화력(공격력·공속·치명타) 공동 상한, 상한 도달 타입은 풀에서 빠진다 (rule 3, 4c)', () => {
+test('D-035: 수치 상한 뒤에도 5★까지 제시하고 택1은 양쪽 모두 미완성일 때만 나온다', () => {
   const m = emptyMods();
-  for (let i = 0; i < 10; i++) apply(m, { key: 'tower.damage', value: 15 });
+  apply(m, { key: 'tower.damage', value: 100 });
+  const stars = { 'tower.damage': 4, 'tower.rate': 5 } as const;
   assert.equal(m['tower.damage'], JOINT.cap);
-  assert.equal(available(m, 'tower.damage'), false);
-  assert.equal(available(m, 'tower.rate'), false, '공동 상한으로 공속도 빠진다');
+  assert.equal(available(stars, 'tower.damage'), true);
+  assert.equal(available(stars, 'tower.rate'), false);
   for (let w = 0; w < 50; w++) {
-    const ks = keysOf(drawCards(m, streamFor(1, w, DRAFT_TAG)));
-    assert.ok(!ks.includes('tower.damage') && !ks.includes('tower.rate'));
+    assert.ok(!keysOf(drawCards(stars, streamFor(1, w, DRAFT_TAG), true)).includes('tower.rate'));
   }
+  const run = newRun();
+  run.mods = m;
+  run.ingredients = { 'tower.damage': 4 };
+  run.pending.push({ kind: 'draft', wave: 1, cards: [{ options: [{ key: 'tower.damage', value: 5 }] }] });
+  pick(run, 0);
+  assert.equal(run.ingredients['tower.damage'], 5);
+  assert.equal(run.mods['tower.damage'], JOINT.cap);
 });
 
-test('풀 소진: 남은 타입이 모자라면 작은 골드 카드, 전부 소진이면 큰 골드 카드 (Edge cases)', () => {
-  const m = emptyMods();
-  const fill = (k: StatKey) => { while (available(m, k)) apply(m, { key: k, value: 100 }); };
-  STAT_KEYS.filter((k) => k !== 'common.gold').forEach(fill);
-  const one = drawCards(m, streamFor(1, 0, DRAFT_TAG));
+test('풀 소진: ★ 기준으로 남은 타입과 골드 대체 카드를 제시한다', () => {
+  const stars = Object.fromEntries(STAT_KEYS.map((k) => [k, 5]));
+  stars['common.gold'] = 4;
+  const one = drawCards(stars, streamFor(1, 0, DRAFT_TAG));
   assert.deepEqual(keysOf(one).sort(), ['common.gold', 'gold.now', 'gold.now']);
   assert.ok(one.filter((c) => c.options[0].key === 'gold.now').every((c) => c.options[0].value === FILL.partial));
-  fill('common.gold');
-  assert.ok(drawCards(m, streamFor(1, 0, DRAFT_TAG)).every((c) => c.options[0].key === 'gold.now' && c.options[0].value === FILL.empty));
+  stars['common.gold'] = 5;
+  assert.ok(drawCards(stars, streamFor(1, 0, DRAFT_TAG)).every((c) => c.options[0].value === FILL.empty));
+});
+
+test('같은 틱에 겹친 웨이브가 끝나면 다음 드래프트는 직전 픽의 5★를 반영한다', () => {
+  const run = newRun();
+  run.phase = 'wave';
+  run.wave = 2;
+  run.active = [0, 1].map((n) => ({ n, time: 10, spawns: [], spawnIdx: 0 }));
+  run.ingredients = Object.fromEntries(STAT_KEYS.map((key) => [key, 5]));
+  run.ingredients['common.shield'] = 4;
+  run.mods['common.shield'] = 4;
+
+  step(run);
+  assert.equal(run.pending.length, 2);
+  const first = run.pending[0];
+  assert.equal(first.kind, 'draft');
+  assert.ok(keysOf(first.cards).includes('common.shield'));
+  const lives = run.lives;
+  assert.equal(pick(run, 0), null);
+  assert.equal(run.lives, lives + 1);
+  assert.equal(run.ingredients['common.shield'], 5);
+
+  const second = run.pending[0];
+  assert.equal(second.kind, 'draft');
+  assert.ok(second.cards.every((card) => card.options[0].key === 'gold.now' && card.options[0].value === FILL.empty));
+  assert.equal(pick(run, 0), null);
+  assert.equal(run.lives, lives + 1);
 });
 
 test('효과: 골드 획득%가 클리어 보너스에, 실드가 라이프에 더해진다', () => {

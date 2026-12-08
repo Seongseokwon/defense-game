@@ -43,9 +43,9 @@ export function codexContents(
     if (visibility === 'locked') items.push(scene.add.image(x + 21, y + 1, 'ui/lock'));
     const progress = comboProgress(combo, ingredients ?? {});
     const label = visibility === 'discovered' && ingredients
-      ? `${progress.matched}/${progress.total}`
+      ? `${progress.matched}/${progress.total}★`
       : visibility === 'discovered' ? combo.name : visibility === 'hint' ? `힌트 · ${group.name}` : `??? · ${group.name}`;
-    items.push(scene.add.text(x, y + 31, label, { ...FONT, fontSize: '12px' }).setOrigin(0.5));
+    items.push(scene.add.text(x, y + 31, label, { ...FONT, fontSize: '14px' }).setOrigin(0.5));
   });
   const entry = entries.find(({ combo }) => combo.id === selected);
   const combo = entry?.combo;
@@ -53,7 +53,7 @@ export function codexContents(
   if (entry && combo) {
     const group = GROUP[combo.group].name;
     if (entry.found) {
-      const recipe = combo.recipe.map(([key, amount]) => `${STATS[key].name} ×${amount}`).join('\n');
+      const recipe = combo.recipe.map(([key, amount]) => `${STATS[key].name} ${amount}★`).join('\n');
       const date = new Date(entry.found.date).toLocaleDateString('ko-KR');
       detail = `${combo.name} · ${group}\n\n${recipe}\n\n효과 설계 · ${combo.ability}\n\n첫 발견 ${date}\n웨이브 ${entry.found.wave}`;
     } else if (entry.visibility === 'hint') {

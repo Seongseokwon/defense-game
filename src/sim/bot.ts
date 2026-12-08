@@ -4,7 +4,8 @@
 import type { StageData } from './stage.ts';
 import { parseMap, type MapDef } from './map.ts';
 import { createRun, step, startWave, pick, resolveDice, type Run } from './run.ts';
-import type { Card } from './cards.ts';
+import { effectGain, type Card, type Effect, type Mods } from './cards.ts';
+import { comboPickValue, type Ingredients } from './combinations.ts';
 import { summon, summonCost, UNITS, type UnitKind } from './units.ts';
 import { place, upgrade, upgradeCost, TOWERS, MAX_TIER, type TowerKind } from './towers.ts';
 
@@ -22,27 +23,48 @@ export const COUNTER_PLAN: Plan = [
 export const ARROW_PLAN: Plan = Array.from({ length: 12 }, (_, k) => ['arrow', 21 + (k % 4), 7 + Math.floor(k / 4)] as [TowerKind, number, number]);
 const COUNTER: Record<string, TowerKind> = { grunt: 'arrow', runner: 'arrow', boss: 'arrow', swarm: 'cannon', armored: 'pierce', flying: 'antiair' };
 
-// 드래프트 정책: 우선순위 목록에서 가장 앞선 효과를 고른다 → [카드, 옵션]
-export type DraftPolicy = (cards: Card[]) => [number, number];
-export const prefer = (order: string[]): DraftPolicy => (cards) => {
-  let best: [number, number] = [0, 0], rank = Infinity;
-  cards.forEach((c, i) => c.options.forEach((o, j) => { const r = order.indexOf(o.key); if (r >= 0 && r < rank) { rank = r; best = [i, j]; } }));
-  return best;
+// 주요 전투 수치 → 모아 둔 조합 → 나머지 수치 순으로 고른다. ★가 없으면 수치만 비교한다.
+export type DraftPolicy = (cards: Card[], mods?: Mods, ingredients?: Ingredients) => [number, number];
+type EffectOrder = readonly Effect['key'][];
+export const prefer = (primary: EffectOrder, secondary: EffectOrder = []): DraftPolicy => {
+  const order = [...primary, ...secondary];
+  return (cards, mods, ingredients) => {
+    let best: [number, number] = [0, 0], bestPriority = -1, bestRecipe = 0, bestRank = Infinity;
+    cards.forEach((card, i) => card.options.forEach((effect, j) => {
+      const rank = order.indexOf(effect.key);
+      if (rank < 0) return;
+      const gain = !mods || effectGain(mods, effect) > 0;
+      const isPrimary = gain && rank < primary.length;
+      const recipe = !isPrimary && ingredients && effect.key !== 'gold.now' ? comboPickValue(ingredients, effect.key, 0.4) : 0;
+      const priority = isPrimary ? 3 : recipe > 0 ? 2 : gain ? 1 : 0;
+      if (priority < bestPriority) return;
+      if (priority === bestPriority && (recipe < bestRecipe || (recipe === bestRecipe && rank >= bestRank))) return;
+      best = [i, j];
+      bestPriority = priority;
+      bestRecipe = recipe;
+      bestRank = rank;
+    }));
+    return best;
+  };
 };
-export const UNIT_PICK = prefer(['unit.damage', 'unit.rate', 'unit.crit', 'unit.range', 'tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
-export const MIXED_PICK = prefer(['tower.damage', 'unit.damage', 'tower.rate', 'unit.rate', 'tower.crit', 'unit.crit', 'tower.pierce', 'tower.range', 'unit.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
+const COMMON: EffectOrder = ['common.slow', 'common.gold', 'common.shield', 'gold.now'];
+const TOWER: EffectOrder = ['tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range'];
+export const TOWER_PICK = prefer([...TOWER, ...COMMON]);
+export const UNIT_PICK = prefer(['unit.damage', 'unit.rate', 'unit.crit', 'unit.range', 'unit.pierce'], [...TOWER, ...COMMON]);
+export const MIXED_PICK = prefer(
+  ['tower.damage', 'unit.damage', 'tower.rate', 'unit.rate', 'tower.crit', 'unit.crit', 'tower.pierce', 'tower.range'],
+  ['unit.range', 'unit.pierce', ...COMMON],
+);
 // 유닛 배치: COUNTER_PLAN 타워 사이 레인 가운데 줄(y8)의 빈 칸 — 타워 사거리 안에서 적을 세운다
 export type UnitPlan = [UnitKind, number, number][];
 export const UNIT_PLAN: UnitPlan = [['shield', 22, 8], ['hero', 21, 8], ['archer', 23, 8]];
 // 유닛 특화 빌드의 타워 6기: 카운터를 하나씩 섞는다(화살 5 + 대포처럼 대공이 없으면 비행 웨이브에서 진다). 두 스테이지 공통 좌표
 export const UNIT_BUILD_PLAN: Plan = [['arrow', 22, 7], ['arrow', 22, 9], ['cannon', 18, 7], ['pierce', 21, 7], ['antiair', 20, 7], ['antiair', 24, 7]];
-export const TOWER_PICK = prefer(['tower.damage', 'tower.rate', 'tower.crit', 'tower.pierce', 'tower.range', 'common.slow', 'common.gold', 'common.shield', 'gold.now']);
-
 // 대기 중인 선택을 전부 처리: 주사위 적군 강화 보상은 골드, 드래프트는 정책대로
 function resolveAll(run: Run, draft: DraftPolicy | undefined) {
   for (let p = run.pending[0]; p; p = run.pending[0]) {
     if (p.kind === 'dice') resolveDice(run, 'gold');
-    else pick(run, ...draft!(p.cards));
+    else pick(run, ...draft!(p.cards, run.mods, run.ingredients));
   }
 }
 
