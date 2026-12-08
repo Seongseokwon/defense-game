@@ -4,6 +4,7 @@ __pycache__/
 # 웹 구현 시작하면 함께 쓰인다
 node_modules/
 dist/
+.vercel/
 .DS_Store
 
 # AI 스프라이트 작업 중간 산출물
