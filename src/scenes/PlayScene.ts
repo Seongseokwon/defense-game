@@ -8,7 +8,8 @@ import { createRun, step, startWave, canStart, pick, resolveDice, useBomb, type 
 import { MAZE_PLAN } from '../sim/bot.ts';
 import { COMBOS, comboVisibility, type ComboId, type Completion } from '../sim/combinations.ts';
 import { emptyMeta, saveDiscoveries } from '../save/meta.ts';
-import { codexContents } from './codexOverlay.ts';
+import { createCodexOverlay } from './codexOverlay.ts';
+import { createBuildControl, layoutBuildControls, type BuildControl } from './buildControls.ts';
 import { sharpenOverlayText, resizeTextBuffer } from './overlayText.ts';
 import { effectGain, effectText, STAT_KEYS, type Effect } from '../sim/cards.ts';
 import { BUFF_NAME, outcomeText, DICE_WAVES, type Buff } from '../sim/dice.ts';
@@ -66,7 +67,7 @@ export default class PlayScene extends Phaser.Scene {
   private results!: Phaser.GameObjects.Container;
   private building: TowerKind | null = null;
   private summoning: UnitKind | null = null;
-  private unitBtns: [UnitKind, Phaser.GameObjects.Text][] = [];
+  private unitBtns: [UnitKind, BuildControl][] = [];
   private selected: Tower | null = null;
   private hover = -1;
   private overlay!: Phaser.GameObjects.Graphics;
@@ -90,7 +91,7 @@ export default class PlayScene extends Phaser.Scene {
   private paused = false;
   private titleOpen = false;
   private codexOpen = false;
-  private codexSelected: ComboId | null = null;
+  private codexOverlay!: ReturnType<typeof createCodexOverlay>;
   private menuUI: Phaser.GameObjects.Container | null = null;
   private comboUI: Phaser.GameObjects.Container | null = null;
   private meta = emptyMeta();
@@ -105,7 +106,7 @@ export default class PlayScene extends Phaser.Scene {
   private waveCard: Phaser.GameObjects.Container | null = null;
   private waveCardFor = -1; // 지금 그린 프리뷰의 웨이브 번호
   private badge!: Phaser.GameObjects.Text;
-  private buildBtns: Phaser.GameObjects.Text[] = [];
+  private buildBtns: BuildControl[] = [];
   private upBtn!: Phaser.GameObjects.Text;
   private sellBtn!: Phaser.GameObjects.Text;
 
@@ -142,7 +143,6 @@ export default class PlayScene extends Phaser.Scene {
     this.targetBtns = [];
     this.titleOpen = !q.size && !data.skipTitle;
     this.codexOpen = false;
-    this.codexSelected = null;
     this.menuUI = null;
     this.comboUI = null;
     this.seenCompletions = 0;
@@ -222,17 +222,29 @@ export default class PlayScene extends Phaser.Scene {
     });
     this.bombCount = this.add.text(20, 0, '', FONT).setOrigin(0, 0.5);
     this.bomb = this.add.container(W - 118, 55, [bombIcon, this.bombCount]).setVisible(false);
+
+    // 건설·소환은 화면에 맞춰 배치하되 버튼의 터치 영역은 CSS 픽셀을 기준으로 유지한다.
+    this.buildBtns = TOWER_KINDS.map((kind, index) => createBuildControl(
+      this, kind, `${index + 1} ${TOWERS[kind].name}`, false, () => this.toggleBuild(kind),
+    ));
+    this.unitBtns = this.run.roster.map((kind) => [kind, createBuildControl(
+      this, kind, UNITS[kind].name, true, () => this.toggleSummon(kind),
+    )]);
+    const unitControls = this.unitBtns.map(([, control]) => control);
+    const toolbar = this.add.container(0, 0, [...this.buildBtns, ...unitControls].map(({ root }) => root)).setDepth(10);
+
     const resizeOverlay = () => {
       resizeTextBuffer(this);
       // FIT scales the canvas. Counter-scale from the displayed width so PNGs retain their CSS-pixel size.
       this.nativeScale = W / this.scale.displaySize.width;
       this.draftUI?.setScale(this.nativeScale);
-      this.menuUI?.setScale(this.nativeScale);
+      this.menuUI?.setScale(this.fitOverlay(360, 200));
       this.comboUI?.setScale(this.nativeScale);
       this.bomb.setScale(this.nativeScale);
-      this.results?.setScale(this.nativeScale);
-      for (const ui of [this.draftUI, this.menuUI, this.comboUI, this.bomb, this.results]) {
-        if (ui) sharpenOverlayText(ui, this.nativeScale);
+      this.results?.setScale(this.fitOverlay(600, 344));
+      layoutBuildControls(toolbar, this.buildBtns, unitControls, W, H, this.nativeScale);
+      for (const ui of [toolbar, this.draftUI, this.menuUI, this.comboUI, this.bomb, this.results]) {
+        if (ui) sharpenOverlayText(ui, ui.scaleX);
       }
       this.hudSprites.forEach((sprite) => sprite.setScale(this.nativeScale));
       this.waveCardFor = -1;
@@ -242,23 +254,6 @@ export default class PlayScene extends Phaser.Scene {
     resizeOverlay();
     this.msg = this.add.text(W / 2, 32, '', { ...FONT, color: '#ff8c8c' }).setOrigin(0.5, 0);
 
-    // 하단: 건설 메뉴 (build-hud rule 1)
-    TOWER_KINDS.forEach((k, n) => {
-      const prev = this.buildBtns[n - 1];
-      const b = this.add.text(prev ? prev.x + prev.width + 6 : 8, H - 8, `${n + 1} ${TOWERS[k].name} ${TOWERS[k].cost} ${TOWERS[k].size.join('×')}`, BTN).setOrigin(0, 1).setInteractive({ useHandCursor: true });
-      b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.toggleBuild(k); });
-      this.buildBtns.push(b);
-    });
-    // 유닛 소환 바 (build-hud rule 7): 편성한 유닛, 현재 소환/부활 비용
-    this.run.roster.forEach((k, n) => {
-      const b = this.add.text(8 + n * 150, H - 44, '', BTN).setOrigin(0, 1).setInteractive({ useHandCursor: true });
-      b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
-        ev.stopPropagation();
-        this.summoning = this.summoning === k ? null : k;
-        this.building = null; this.selected = null;
-      });
-      this.unitBtns.push([k, b]);
-    });
     this.startBtn = this.add.image(W - 8, H - 4, 'ui/start').setOrigin(1, 1).setInteractive({ useHandCursor: true });
     this.startBtn.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); startWave(this.run); });
     this.badge = this.add.text(W - 84, H - 12, '', { ...FONT, fontSize: '20px' }).setOrigin(1, 1);
@@ -293,8 +288,10 @@ export default class PlayScene extends Phaser.Scene {
       this.add.text(-284, -132, '선택 카드 · 누적 효과', { ...FONT, fontSize: '15px' }),
       this.add.text(18, -132, '이번 런 완성 조합', { ...FONT, fontSize: '15px' }),
       cards, combos, reward, again, codex,
-    ]).setScale(this.nativeScale).setDepth(35).setVisible(false);
-    sharpenOverlayText(this.results, this.nativeScale);
+    ]).setScale(this.fitOverlay(600, 344)).setDepth(35).setVisible(false);
+    sharpenOverlayText(this.results, this.results.scaleX);
+    this.codexOverlay = createCodexOverlay(() => this.closeCodex());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.codexOverlay.destroy());
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { this.hover = this.cellAt(p); });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onClick(this.cellAt(p)));
@@ -429,11 +426,11 @@ export default class PlayScene extends Phaser.Scene {
   private openCodex() {
     if (this.saveError) void this.persistDiscoveries();
     this.codexOpen = true;
-    this.codexSelected = null;
     this.drawMenu();
   }
 
   private closeCodex() {
+    if (!this.codexOpen) return;
     this.codexOpen = false;
     this.drawMenu();
   }
@@ -441,27 +438,29 @@ export default class PlayScene extends Phaser.Scene {
   private drawMenu() {
     this.menuUI?.destroy();
     this.menuUI = null;
-    if (!this.titleOpen && !this.paused && !this.codexOpen) return;
+    if (this.codexOpen) {
+      this.menuUI = this.add.container();
+      this.codexOverlay.show(this.meta, this.titleOpen ? undefined : this.run.ingredients, this.saveError);
+      return;
+    }
+    this.codexOverlay.hide();
+    if (!this.titleOpen && !this.paused) return;
     const items: Phaser.GameObjects.GameObject[] = [
       this.add.rectangle(0, 0, this.scale.width * 4, this.scale.height * 4, COLOR.outline, 0.75).setInteractive(),
     ];
-    if (this.codexOpen) {
-      items.push(...codexContents(this, this.meta, this.titleOpen ? undefined : this.run.ingredients, this.codexSelected, (id) => {
-        this.codexSelected = id;
-        this.drawMenu();
-      }));
-      items.push(this.button(280, -155, '닫기 (Esc)', () => this.closeCodex()).setOrigin(1, 0));
-    } else {
-      const label = this.titleOpen ? 'Crystal Lane' : '일시정지';
-      const primary = this.titleOpen ? '런 시작' : '계속 (P)';
-      items.push(this.panel(0, 0, 360, 200));
-      items.push(this.add.text(0, -62, label, { ...FONT, fontSize: '28px' }).setOrigin(0.5));
-      items.push(this.button(0, 0, primary, () => this.titleOpen ? this.begin() : this.setPaused(false)).setOrigin(0.5));
-      items.push(this.button(0, 45, `조합 도감 ${this.discoveryCount()}/${COMBOS.length} (C)`, () => this.openCodex()).setOrigin(0.5));
-    }
-    if (this.saveError) items.push(this.add.text(0, 145, '도감 저장을 완료하지 못했습니다.', { ...FONT, color: '#ff8a7a' }).setOrigin(0.5));
-    this.menuUI = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setScale(this.nativeScale).setDepth(40);
-    sharpenOverlayText(this.menuUI, this.nativeScale);
+    const label = this.titleOpen ? 'Crystal Lane' : '일시정지';
+    const primary = this.titleOpen ? '런 시작' : '계속 (P)';
+    items.push(this.panel(0, 0, 360, 200));
+    items.push(this.add.text(0, -62, label, { ...FONT, fontSize: '28px' }).setOrigin(0.5));
+    items.push(this.button(0, 0, primary, () => this.titleOpen ? this.begin() : this.setPaused(false)).setOrigin(0.5));
+    items.push(this.button(0, 45, `조합 도감 ${this.discoveryCount()}/${COMBOS.length} (C)`, () => this.openCodex()).setOrigin(0.5));
+    if (this.saveError) items.push(this.add.text(0, 79, '도감 저장을 완료하지 못했습니다.', { ...FONT, color: '#ff8a7a' }).setOrigin(0.5));
+    this.menuUI = this.add.container(this.scale.width / 2, this.scale.height / 2, items).setScale(this.fitOverlay(360, 200)).setDepth(40);
+    sharpenOverlayText(this.menuUI, this.menuUI.scaleX);
+  }
+
+  private fitOverlay(width: number, height: number) {
+    return Math.min(this.nativeScale, this.scale.width / (width + 16), this.scale.height / (height + 16));
   }
 
   private async persistDiscoveries() {
@@ -608,9 +607,16 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   private toggleBuild(k: TowerKind) {
-    if (this.menuUI) return;
+    if (this.menuUI || this.run.pending.length) return;
     this.building = this.building === k ? null : k;
     this.summoning = null;
+    this.selected = null;
+  }
+
+  private toggleSummon(k: UnitKind) {
+    if (this.menuUI || this.run.pending.length) return;
+    this.summoning = this.summoning === k ? null : k;
+    this.building = null;
     this.selected = null;
   }
 
@@ -726,8 +732,10 @@ export default class PlayScene extends Phaser.Scene {
     }
     for (const [k, b] of this.unitBtns) {
       const u = r.units.find((u) => u.kind === k);
-      b.setText(u?.alive ? `${UNITS[k].name} 출전` : `${UNITS[k].name} ${u ? '부활' : '소환'} ${summonCost(r, k)}`)
-        .setBackgroundColor(this.summoning === k ? '#ffd24a' : u?.alive ? '#7ee07e' : r.gold >= summonCost(r, k) ? '#cdd4dc' : '#8a95a3');
+      const cost = summonCost(r, k);
+      const caption = u?.alive ? '출전' : `${u ? '↻' : ''}${cost}`;
+      b.update(caption, u?.alive ? caption : `${u ? '부활' : '소환'} ${cost}`,
+        this.summoning === k ? 'selected' : u?.alive ? 'fielded' : r.gold >= cost ? 'ready' : 'unaffordable');
     }
 
     // 배치 고스트 + 사거리 + 바뀔 경로 (build-hud rule 5)
@@ -760,7 +768,12 @@ export default class PlayScene extends Phaser.Scene {
     this.sellIcon.setVisible(!!s).setX(this.sellBtn.x - this.sellBtn.width - 2);
     this.targetBtns.forEach((b, n) => b.setVisible(!!s).setAlpha(s?.target === TARGETINGS[n] ? 1 : 0.4));
     this.targetLabel.setVisible(!!s).setText(s ? `타겟: ${TARGET_NAME[s.target]}` : '');
-    this.buildBtns.forEach((b, n) => b.setBackgroundColor(this.building === TOWER_KINDS[n] ? '#ffd24a' : r.gold >= TOWERS[TOWER_KINDS[n]].cost ? '#cdd4dc' : '#8a95a3'));
+    this.buildBtns.forEach((button, index) => {
+      const kind = TOWER_KINDS[index];
+      const { cost, size } = TOWERS[kind];
+      button.update(`${cost}`, `${cost} · ${size.join('×')}`,
+        this.building === kind ? 'selected' : r.gold >= cost ? 'ready' : 'unaffordable');
+    });
 
     const phase = r.phase === 'build' ? `빌드 ${r.buildLeft.toFixed(1)}s` : r.phase === 'wave' ? `적 ${r.enemies.length}` : r.phase === 'won' ? '클리어!' : '패배';
     if (this.time.now >= this.hudAt) { // 텍스트는 바뀔 때마다 텍스처를 다시 만든다 — 초당 4번만
