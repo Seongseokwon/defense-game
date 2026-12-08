@@ -50,13 +50,19 @@ export function available(stars: Stars, key: StatKey, units = true): boolean {
   return (units || !key.startsWith('unit.')) && (stars[key] ?? 0) < MAX_STARS;
 }
 
-// 적용: 상한을 넘는 부분은 잘린다
-export function apply(mods: Mods, e: Effect): number {
+// 개별·공동 상한을 적용한 뒤 실제로 오르는 수치.
+export function effectGain(mods: Mods, e: Effect): number {
   if (e.key === 'gold.now') return e.value;
   let v = Math.min(e.value, STATS[e.key].cap - mods[e.key]);
   const j = jointOf(e.key);
   if (j) v = Math.min(v, j.cap - jointSum(mods, j));
-  mods[e.key] += Math.max(0, v);
+  return Math.max(0, v);
+}
+
+export function apply(mods: Mods, e: Effect): number {
+  const gain = effectGain(mods, e);
+  if (e.key === 'gold.now') return gain;
+  mods[e.key] += gain;
   return 0;
 }
 
@@ -68,7 +74,7 @@ export function streamFor(seed: number, wave: number, tag: number): () => number
 export const DRAFT_TAG = 1;
 export const FILL = { partial: 25, empty: 50 }; // 풀 부족 시 골드 카드 (Edge cases)
 
-export function drawCards(mods: Mods, rand: () => number, units = false, n = 3, stars: Stars = {}): Card[] {
+export function drawCards(stars: Stars, rand: () => number, units = false, n = 3): Card[] {
   const used = new Set<StatKey>();
   const out: Card[] = [];
   const pick = <T extends StatKey | [StatKey, StatKey]>(xs: T[]): T => {
@@ -87,7 +93,7 @@ export function drawCards(mods: Mods, rand: () => number, units = false, n = 3, 
     let keys: StatKey[] | null = null;
     if (choices.length && rand() < CHOICE_SHARE) keys = pick(choices);
     else if (singles.length) keys = [pick(singles)];
-    if (!keys) { out.push({ options: [{ key: 'gold.now', value: any ? FILL.partial : FILL.empty }] }); continue; } // Edge cases: 남은 타입 부족 → 골드 50, 풀 소진 → 골드 100
+    if (!keys) { out.push({ options: [{ key: 'gold.now', value: any ? FILL.partial : FILL.empty }] }); continue; }
     keys.forEach((k) => used.add(k));
     out.push({ options: keys.map((k) => ({ key: k, value: STATS[k].value })) });
   }

@@ -13,12 +13,13 @@ export function sharpenOverlayText(container: Phaser.GameObjects.Container, nati
   }
 }
 
-// Phaser 4 has no game-wide `resolution` option. Keep logical coordinates fixed,
-// but render into an integer-size backing buffer so FIT never enlarges text pixels.
+// Phaser 4 has no game-wide `resolution` option. Double the backing buffer only
+// when FIT enlarges the board in CSS pixels. High-DPI phones keep the base buffer.
 export function resizeTextBuffer(scene: Phaser.Scene) {
   const scale = scene.scale;
-  const factor = Math.max(1, Math.ceil(scale.displaySize.width / scale.width * devicePixelRatio));
-  const width = scale.width * factor, height = scale.height * factor;
+  const factor = scale.displaySize.width > scale.width ? 2 : 1;
+  const width = scale.width * factor;
+  const height = scale.height * factor;
   scale.baseSize.setSize(width, height);
   if (scene.game.canvas.width !== width || scene.game.canvas.height !== height) {
     scene.game.canvas.width = width;

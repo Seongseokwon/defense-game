@@ -43,8 +43,9 @@ export interface ActiveWave {
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
 
 // 플레이어 선택 대기. 하나라도 있으면 게임 클럭이 멈춘다 (card-draft rule 8). 같은 틱에 두 웨이브가 정리될 수 있어 큐다
+type PendingDraft = { kind: 'draft'; wave: number; cards: Card[]; tag?: number };
 export type Pending =
-  | { kind: 'draft'; wave: number; cards: Card[] }
+  | PendingDraft
   | { kind: 'dice'; wave: number; dice: [number, number]; buff?: Buff; outcome?: Outcome; reward: number }; // buff면 reward 골드 또는 카드 중 선택
 
 // 사격 1회: 쏜 위치 → 맞힌 위치(타일), from = 타워/유닛 종류
@@ -119,6 +120,18 @@ export function startWave(run: Run): boolean {
   return true;
 }
 
+function deferredDraft(wave: number, tag: number): PendingDraft {
+  return { kind: 'draft', wave, tag, cards: [] };
+}
+
+// 겹친 웨이브의 다음 드래프트는 먼저 고른 카드의 ★를 반영한다.
+function offerNextDraft(run: Run) {
+  const next = run.pending[0];
+  if (next?.kind === 'draft' && next.tag !== undefined && next.cards.length === 0) {
+    next.cards = drawCards(run.ingredients, streamFor(run.seed, next.wave, next.tag), run.roster.length > 0);
+  }
+}
+
 // 주사위 (dice-wave): 결과를 대기 큐에 넣고, 이번 웨이브에 적용할 그룹을 돌려준다. 즉시 효과(골드·폭탄·무료 업그레이드)는 여기서 준다
 function rollDice(run: Run): EnemyGroup[] {
   const n = run.wave, dice = roll(run.seed, n), sum = dice[0] + dice[1], buff = run.enemySums[sum];
@@ -132,7 +145,7 @@ function rollDice(run: Run): EnemyGroup[] {
   if (o?.kind === 'bounty') bounty += o.value;
   if (o?.kind === 'bomb') run.bombs++;
   if (o?.kind === 'upgrade') { if (run.towers.length) run.freeUpgrades++; else run.gold += 100; } // Edge cases: 타워 0기면 골드 100
-  if (o?.kind === 'draft') { run.gold += o.gold; run.pending.push({ kind: 'draft', wave: n, cards: drawCards(run.mods, streamFor(run.seed, n, DICE_DRAFT_TAG), run.roster.length > 0, 3, run.ingredients) }); }
+  if (o?.kind === 'draft') { run.gold += o.gold; run.pending.push(deferredDraft(n, DICE_DRAFT_TAG)); }
   return run.stage.waves[n].groups.map((g) => {
     const real = (g as EnemyGroup & { real?: { hp: number; armor: number } }).real ?? g;
     return { ...g, count: Math.ceil(g.count * count - 1e-9), speed: g.speed * speed, bounty: Math.round(g.bounty * bounty), real: { hp: real.hp * hp, armor: real.armor } };
@@ -145,7 +158,8 @@ export function resolveDice(run: Run, choice: 'gold' | 'card' = 'gold'): string 
   if (!p || p.kind !== 'dice') return '주사위 대기 아님';
   run.pending.shift();
   if (p.buff && choice === 'gold') run.gold += p.reward;
-  if (p.buff && choice === 'card') run.pending.unshift({ kind: 'draft', wave: p.wave, cards: drawCards(run.mods, streamFor(run.seed, p.wave, DICE_DRAFT_TAG), run.roster.length > 0, 3, run.ingredients) });
+  if (p.buff && choice === 'card') run.pending.unshift(deferredDraft(p.wave, DICE_DRAFT_TAG));
+  offerNextDraft(run);
   return null;
 }
 
@@ -223,11 +237,13 @@ export function pick(run: Run, card: number, option = 0): string | null {
   if (!p || p.kind !== 'draft') return '드래프트 대기 아님';
   const e = p.cards[card]?.options[option];
   if (!e) return '없는 카드';
+  const shieldBefore = run.mods['common.shield'];
   run.gold += apply(run.mods, e);
-  if (e.key === 'common.shield') run.lives += e.value;
+  run.lives += run.mods['common.shield'] - shieldBefore;
   if (e.key !== 'gold.now') recordIngredient(run.ingredients, run.completions, e.key, p.wave + 1);
   run.picks++;
   run.pending.shift();
+  offerNextDraft(run);
   return null;
 }
 
@@ -264,9 +280,10 @@ export function step(run: Run) {
   run.active = run.active.filter((a) => {
     if (a.spawnIdx < a.spawns.length || run.enemies.some((e) => e.wave === a.n)) return true;
     run.gold += withGold(run, run.stage.waves[a.n].clear_bonus);
-    if (run.draft && a.n < run.stage.waves.length - 1) run.pending.push({ kind: 'draft', wave: a.n, cards: drawCards(run.mods, streamFor(run.seed, a.n, DRAFT_TAG), run.roster.length > 0, 3, run.ingredients) }); // 마지막 웨이브는 드래프트 없음(런당 29회)
+    if (run.draft && a.n < run.stage.waves.length - 1) run.pending.push(deferredDraft(a.n, DRAFT_TAG)); // 마지막 웨이브는 드래프트 없음(런당 29회)
     return false;
   });
+  offerNextDraft(run);
   if (run.active.length === 0) {
     if (run.wave >= run.stage.waves.length) run.phase = 'won';
     else { run.phase = 'build'; run.buildLeft = BUILD_TIME; }

@@ -10,7 +10,7 @@ import { COMBOS, comboVisibility, type ComboId, type Completion } from '../sim/c
 import { emptyMeta, saveDiscoveries } from '../save/meta.ts';
 import { codexContents } from './codexOverlay.ts';
 import { sharpenOverlayText, resizeTextBuffer } from './overlayText.ts';
-import { effectText, STAT_KEYS, type Effect } from '../sim/cards.ts';
+import { effectGain, effectText, STAT_KEYS, type Effect } from '../sim/cards.ts';
 import { BUFF_NAME, outcomeText, DICE_WAVES, type Buff } from '../sim/dice.ts';
 import { UNITS, UNIT_KINDS, summon, summonCost, summonError, type UnitKind } from '../sim/units.ts';
 import { towerRange, TOWERS, TOWER_KINDS, MAX_TIER, TOWER_CAP, footprint, placeError, place, upgrade, sell, upgradeCost, sellValue, setTargeting, TARGETINGS, type TowerKind, type Tower } from '../sim/towers.ts';
@@ -276,19 +276,22 @@ export default class PlayScene extends Phaser.Scene {
     });
     this.targetLabel = this.add.text(W - 8, 180, '', { ...FONT, fontSize: '14px' }).setOrigin(1, 0);
 
-    const panel = this.panel(0, 0, 600, 330);
-    const title = this.add.text(0, -140, '', { ...FONT, fontSize: '22px' }).setOrigin(0.5).setName('title');
-    const summary = (x: number, name: string) => this.add.text(x, -94, '', {
-      ...FONT, fontSize: '12px', lineSpacing: 0,
-    }).setName(name);
+    const panel = this.panel(0, 0, 600, 344);
+    const title = this.add.text(0, -151, '', { ...FONT, fontSize: '22px' }).setOrigin(0.5).setName('title');
+    const summary = (x: number, name: string) => {
+      const list = this.add.text(x, -112, '', {
+        ...FONT, fontFamily: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif', fontSize: '16px',
+      });
+      return list.setLineSpacing(17 - list.getTextMetrics().fontSize).setName(name);
+    };
     const cards = summary(-284, 'results-cards');
     const combos = summary(18, 'results-combos');
-    const reward = this.add.text(0, 118, '', { ...FONT, fontSize: '14px', color: '#ffd24a' }).setOrigin(0.5).setName('results-reward');
-    const again = this.button(-90, 146, '다시 하기', () => this.scene.restart({ skipTitle: true })).setOrigin(0.5);
-    const codex = this.button(90, 146, '', () => this.openCodex()).setOrigin(0.5).setName('results-codex');
+    const reward = this.add.text(0, 124, '', { ...FONT, fontSize: '14px', color: '#ffd24a' }).setOrigin(0.5).setName('results-reward');
+    const again = this.button(-90, 149, '다시 하기', () => this.scene.restart({ skipTitle: true })).setOrigin(0.5);
+    const codex = this.button(90, 149, '', () => this.openCodex()).setOrigin(0.5).setName('results-codex');
     this.results = this.add.container(W / 2, H / 2, [panel, title,
-      this.add.text(-284, -117, '선택 카드 · 누적 효과', { ...FONT, fontSize: '15px' }),
-      this.add.text(18, -117, '이번 런 완성 조합', { ...FONT, fontSize: '15px' }),
+      this.add.text(-284, -132, '선택 카드 · 누적 효과', { ...FONT, fontSize: '15px' }),
+      this.add.text(18, -132, '이번 런 완성 조합', { ...FONT, fontSize: '15px' }),
       cards, combos, reward, again, codex,
     ]).setScale(this.nativeScale).setDepth(35).setVisible(false);
     sharpenOverlayText(this.results, this.nativeScale);
@@ -377,7 +380,13 @@ export default class PlayScene extends Phaser.Scene {
       const group = effect.key.startsWith('tower.') ? 'tower' : effect.key.startsWith('unit.') ? 'unit' : 'common';
       items.push(this.add.image(iconX, Math.round(iconY), `cards/stat-${CARD_STATS[effect.key]}`).setScale(split ? 1 : 2));
       items.push(this.add.image(split ? left + 96 + (index - 0.5) * 128 : left + 32, top + 28, `cards/class-${group}`));
-      const label = effectText(effect).replace('(원거리)', '').replace(' +', '\n+');
+      if (effect.key !== 'gold.now') {
+        const stars = (this.run.ingredients[effect.key] ?? 0) + 1;
+        items.push(this.add.text(labelX, textY - 38, `→ ${stars}★`, {
+          ...FONT, fontSize: '14px', fontStyle: 'bold',
+        }).setOrigin(0.5));
+      }
+      const label = effectText({ ...effect, value: effectGain(this.run.mods, effect) }).replace('(원거리)', '').replace(' +', '\n+');
       const labelText = this.add.text(labelX, textY, label, {
         fontFamily: 'Arial, sans-serif', fontSize: split ? '14px' : '15px',
         color: '#1a1420', align: 'center', resolution: 2,
@@ -465,7 +474,8 @@ export default class PlayScene extends Phaser.Scene {
       const saved = await saveDiscoveries(batch);
       this.meta = saved.meta;
       for (const id of saved.awarded) {
-        if (batch.some((completion) => completion.id === id && currentRun.completions.includes(completion))) discoveries.add(id);
+        const awarded = batch.find((completion) => completion.id === id);
+        if (awarded && currentRun.completions.includes(awarded)) discoveries.add(id);
       }
       this.pendingDiscoveries.splice(0, batch.length);
       this.saveError = false;
@@ -785,7 +795,7 @@ export default class PlayScene extends Phaser.Scene {
     this.showCompletions();
     (this.results.getByName('results-codex') as Phaser.GameObjects.Text).setText(`도감 ${this.discoveryCount()}/${COMBOS.length}`);
 
-    const over = r.phase === 'won' || r.phase === 'lost';
+    const over = (r.phase === 'won' || r.phase === 'lost') && !r.pending.length;
     this.results.setVisible(over);
     if (over) {
       const text = (name: string, value: string) => (this.results.getByName(name) as Phaser.GameObjects.Text).setText(value);

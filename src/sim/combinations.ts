@@ -38,6 +38,18 @@ export function comboProgress(combo: Combo, ingredients: Ingredients) {
   return { matched, total };
 }
 
+// 한 장을 더 고를 때 미완성 레시피가 얼마나 가까워지는지 평가한다.
+export function comboPickValue(ingredients: Ingredients, key: StatKey, minimumProgress = 0): number {
+  if ((ingredients[key] ?? 0) >= MAX_STARS) return 0;
+  return COMBOS.reduce((value, combo) => {
+    if (!combo.recipe.some(([ingredient]) => ingredient === key)) return value;
+    const { matched, total } = comboProgress(combo, ingredients);
+    const after = (matched + 1) / total;
+    if (after === 1) return value + COMBOS.length + 1;
+    return after > minimumProgress ? value + after ** 2 : value;
+  }, 0);
+}
+
 export function comboVisibility(combo: Combo, ingredients: Ingredients, discovered: boolean) {
   if (discovered) return 'discovered';
   const { matched, total } = comboProgress(combo, ingredients);

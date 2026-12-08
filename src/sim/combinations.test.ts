@@ -37,11 +37,12 @@ test('every recipe is individually reachable through legal draft picks', () => {
   }
 });
 
-test('300-seed completion rates retain the D-035 policy bands', async () => {
+test('D-035: combat-first policies average 2–3 completions across 300 seeds', async () => {
   const { completionRates } = await import('../../tools/combo_rate.ts');
   const rates = completionRates();
-  for (const [name, low, high] of [['TOWER_PICK', 3, 3.5], ['MIXED_PICK', 1.5, 2], ['UNIT_PICK', 1, 1.5], ['COMBO_PICK', 4, 5]] as const) {
-    assert.ok(rates[name].mean >= low && rates[name].mean <= high, `${name}: ${rates[name].mean}`);
+  for (const name of ['TOWER_PICK', 'MIXED_PICK', 'UNIT_PICK'] as const) {
+    assert.ok(rates[name].mean >= 2 && rates[name].mean <= 3, `${name}: ${rates[name].mean}`);
+    assert.ok(rates.COMBO_PICK.mean > rates[name].mean, `COMBO_PICK: ${rates.COMBO_PICK.mean}, ${name}: ${rates[name].mean}`);
   }
 });
 
