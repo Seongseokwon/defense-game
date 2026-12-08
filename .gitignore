@@ -9,3 +9,5 @@ dist/
 
 # AI 스프라이트 작업 중간 산출물
 assets/wip/
+.vercel
+.env*
