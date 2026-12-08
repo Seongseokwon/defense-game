@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMBOS, comboProgress, comboVisibility } from './combinations.ts';
+import { COMBOS, comboPickValue, comboProgress, comboVisibility } from './combinations.ts';
 import { createRun, pick } from './run.ts';
 import { parseMap } from './map.ts';
 import type { Effect } from './cards.ts';
@@ -37,13 +37,19 @@ test('every recipe is individually reachable through legal draft picks', () => {
   }
 });
 
-test('D-035: combat-first policies average 2–3 completions across 300 seeds', async () => {
+test('draft policy ignores progress toward recipes excluded by the roster', () => {
+  const ingredients = { 'common.shield': 4 };
+  assert.ok(comboPickValue(ingredients, 'common.shield') > 0);
+  assert.equal(comboPickValue(ingredients, 'common.shield', 0, false), 0);
+});
+
+test('D-035: combat-first policies average 2–3 completions, including tower-only runs', async () => {
   const { completionRates } = await import('../../tools/combo_rate.ts');
   const rates = completionRates();
-  for (const name of ['TOWER_PICK', 'MIXED_PICK', 'UNIT_PICK'] as const) {
+  for (const name of ['TOWER_PICK', 'TOWER_ONLY', 'MIXED_PICK', 'UNIT_PICK'] as const) {
     assert.ok(rates[name].mean >= 2 && rates[name].mean <= 3, `${name}: ${rates[name].mean}`);
-    assert.ok(rates.COMBO_PICK.mean > rates[name].mean, `COMBO_PICK: ${rates.COMBO_PICK.mean}, ${name}: ${rates[name].mean}`);
   }
+  assert.ok(rates.COMBO_PICK.mean > Math.max(rates.TOWER_PICK.mean, rates.MIXED_PICK.mean, rates.UNIT_PICK.mean));
 });
 
 test('all 12 recipes have a hint interval before completion, with discovery taking precedence (#109)', () => {

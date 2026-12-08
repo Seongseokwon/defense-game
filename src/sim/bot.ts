@@ -24,18 +24,18 @@ export const ARROW_PLAN: Plan = Array.from({ length: 12 }, (_, k) => ['arrow', 2
 const COUNTER: Record<string, TowerKind> = { grunt: 'arrow', runner: 'arrow', boss: 'arrow', swarm: 'cannon', armored: 'pierce', flying: 'antiair' };
 
 // 주요 전투 수치 → 모아 둔 조합 → 나머지 수치 순으로 고른다. ★가 없으면 수치만 비교한다.
-export type DraftPolicy = (cards: Card[], mods?: Mods, ingredients?: Ingredients) => [number, number];
+export type DraftPolicy = (cards: Card[], mods?: Mods, ingredients?: Ingredients, units?: boolean) => [number, number];
 type EffectOrder = readonly Effect['key'][];
 export const prefer = (primary: EffectOrder, secondary: EffectOrder = []): DraftPolicy => {
   const order = [...primary, ...secondary];
-  return (cards, mods, ingredients) => {
+  return (cards, mods, ingredients, units = true) => {
     let best: [number, number] = [0, 0], bestPriority = -1, bestRecipe = 0, bestRank = Infinity;
     cards.forEach((card, i) => card.options.forEach((effect, j) => {
       const rank = order.indexOf(effect.key);
       if (rank < 0) return;
       const gain = !mods || effectGain(mods, effect) > 0;
       const isPrimary = gain && rank < primary.length;
-      const recipe = !isPrimary && ingredients && effect.key !== 'gold.now' ? comboPickValue(ingredients, effect.key, 0.4) : 0;
+      const recipe = !isPrimary && ingredients && effect.key !== 'gold.now' ? comboPickValue(ingredients, effect.key, 0.4, units) : 0;
       const priority = isPrimary ? 3 : recipe > 0 ? 2 : gain ? 1 : 0;
       if (priority < bestPriority) return;
       if (priority === bestPriority && (recipe < bestRecipe || (recipe === bestRecipe && rank >= bestRank))) return;
@@ -64,7 +64,7 @@ export const UNIT_BUILD_PLAN: Plan = [['arrow', 22, 7], ['arrow', 22, 9], ['cann
 function resolveAll(run: Run, draft: DraftPolicy | undefined) {
   for (let p = run.pending[0]; p; p = run.pending[0]) {
     if (p.kind === 'dice') resolveDice(run, 'gold');
-    else pick(run, ...draft!(p.cards, run.mods, run.ingredients));
+    else pick(run, ...draft!(p.cards, run.mods, run.ingredients, run.roster.length > 0));
   }
 }
 
